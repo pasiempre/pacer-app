@@ -1,0 +1,125 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/fraunces';
+
+@theme {
+  --font-display: 'Fraunces Variable', ui-serif, Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+
+  --color-forest-950: #06100b;
+  --color-forest-900: #0a1711;
+  --color-forest-800: #10221a;
+  --color-forest-700: #173126;
+  --color-moss-500: #5fb88a;
+  --color-moss-400: #7ccf9f;
+  --color-moss-300: #a6e3bf;
+  --color-sage-200: #cfe5d6;
+  --color-sage-100: #e6f2ea;
+  --color-mist: #9db8a7;
+  --color-fog: #6f8b7a;
+  --color-honey: #d9b26a;
+  --color-clay: #d48a7f;
+
+  --animate-breathe: breathe 8s ease-in-out infinite;
+  --animate-drift: drift 40s ease-in-out infinite alternate;
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+  }
+
+  @keyframes drift {
+    0% {
+      transform: translate3d(-4%, -3%, 0) scale(1);
+    }
+    100% {
+      transform: translate3d(5%, 4%, 0) scale(1.12);
+    }
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: transparent;
+  color: var(--color-sage-100);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+input,
+textarea,
+[contenteditable] {
+  user-select: text;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.glass {
+  background: linear-gradient(160deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02));
+  border: 1px solid rgb(190 230 205 / 0.09);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.04) inset,
+    0 20px 40px -24px rgb(0 0 0 / 0.6);
+  backdrop-filter: blur(18px);
+}
+
+.field {
+  background: rgb(0 0 0 / 0.22);
+  border: 1px solid rgb(190 230 205 / 0.1);
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  color: var(--color-sage-100);
+  outline: none;
+  transition:
+    border-color 0.3s,
+    box-shadow 0.3s;
+}
+.field:focus {
+  border-color: rgb(124 207 159 / 0.45);
+  box-shadow: 0 0 0 4px rgb(124 207 159 / 0.08);
+}
+.field::placeholder {
+  color: var(--color-fog);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(190 230 205 / 0.1);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+::selection {
+  background: rgb(124 207 159 / 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
