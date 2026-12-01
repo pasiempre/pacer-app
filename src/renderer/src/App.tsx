@@ -5,6 +5,7 @@ import {
   useAlertNotifications,
   useAlerts,
   useAppPrefs,
+  useEveningCheckIn,
   useProjectionHistory,
   useTimerTicker,
   useTrayActions,
@@ -28,6 +29,7 @@ function BackgroundServices(): null {
   useTrayActions()
   useAppPrefs()
   useProjectionHistory()
+  useEveningCheckIn()
   return null
 }
 

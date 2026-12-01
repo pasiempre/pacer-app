@@ -301,6 +301,30 @@ export function SettingsView(): React.JSX.Element {
               Send a test
             </Button>
           </div>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="text-sm text-sage-200">Evening check-in</div>
+              <div className="text-xs text-fog">
+                One nudge if today&apos;s target isn&apos;t met yet. Skipped on rest days.
+              </div>
+            </div>
+            <select
+              value={s.checkInHour ?? 'off'}
+              onChange={(e) =>
+                updateSettings({
+                  checkInHour: e.target.value === 'off' ? null : Number(e.target.value)
+                })
+              }
+              className="field text-sm [color-scheme:dark]"
+            >
+              <option value="off">Off</option>
+              {[17, 18, 19, 20, 21, 22].map((h) => (
+                <option key={h} value={h}>
+                  {h - 12}:00 PM
+                </option>
+              ))}
+            </select>
+          </div>
           <Toggle
             label="Back up to iCloud Drive"
             hint="Copies your data to iCloud Drive › WGU Pacer at most once an hour."

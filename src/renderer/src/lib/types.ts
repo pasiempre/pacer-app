@@ -90,6 +90,8 @@ export interface Settings {
   ambientSound: AmbientSound
   chronotype: Chronotype
   icloudBackup: boolean
+  /** Hour (0–23) for the evening check-in notification; null turns it off. */
+  checkInHour: number | null
 }
 
 export type Chronotype = 'lark' | 'bear' | 'owl'

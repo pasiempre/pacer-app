@@ -5,6 +5,7 @@ interface TrayPayload {
   image: string
   lines: string[]
   timer: 'idle' | 'running' | 'paused'
+  panel: unknown
 }
 
 interface PacerApi {
@@ -22,6 +23,8 @@ interface PacerApi {
     icloudBackup: boolean
   }) => void
   onTrayAction: (cb: (action: string) => void) => () => void
+  trayPanelAction: (action: string) => void
+  onTrayPanel: (cb: (data: unknown) => void) => () => void
 }
 
 declare global {

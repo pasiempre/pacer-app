@@ -11,6 +11,12 @@ const api = {
   copyText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
   updateTray: (payload: unknown): void => ipcRenderer.send('tray:update', payload),
   setAppPrefs: (prefs: unknown): void => ipcRenderer.send('app:prefs', prefs),
+  trayPanelAction: (action: string): void => ipcRenderer.send('tray:panel-action', action),
+  onTrayPanel: (cb: (data: unknown) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, data: unknown): void => cb(data)
+    ipcRenderer.on('tray:panel', listener)
+    return () => ipcRenderer.removeListener('tray:panel', listener)
+  },
   onTrayAction: (cb: (action: string) => void): (() => void) => {
     const listener = (_e: IpcRendererEvent, action: string): void => cb(action)
     ipcRenderer.on('tray:action', listener)

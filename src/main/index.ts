@@ -203,7 +203,16 @@ if (!app.requestSingleInstanceLock()) {
     registerAppPrefs()
     allowYouTubeEmbeds()
     createWindow()
-    setupTray(() => mainWindow, showWindow)
+    setupTray(
+      () => mainWindow,
+      showWindow,
+      (win) => {
+        if (is.dev && process.env['ELECTRON_RENDERER_URL'])
+          win.loadURL(process.env['ELECTRON_RENDERER_URL'] + '#tray')
+        else win.loadFile(join(__dirname, '../renderer/index.html'), { hash: 'tray' })
+      },
+      join(__dirname, '../preload/index.js')
+    )
 
     globalShortcut.register('Ctrl+Alt+Space', () => {
       mainWindow?.webContents.send('tray:action', 'toggle-timer')

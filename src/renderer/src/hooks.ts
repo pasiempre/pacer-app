@@ -3,7 +3,9 @@ import { useStore } from './store'
 import { activeCourse, project, Projection } from './lib/pace'
 import { computeAlerts, PacerAlert } from './lib/alerts'
 import { fmtLong, fromISO, toISODate, todayISO } from './lib/dates'
-import { EnergyPhase, hourOf, isRising, phaseAt } from './lib/energy'
+import { EnergyPhase, FocusKind, hourOf, isRising, phaseAt } from './lib/energy'
+import { TrayPanelData } from './lib/trayPanel'
+import { format } from 'date-fns'
 import { fmtHours, HoursSummary, summarizeHours } from './lib/hours'
 
 /** Re-renders when the calendar day changes so projections roll forward on their own. */
@@ -74,60 +76,107 @@ export function useAlertNotifications(alerts: PacerAlert[]): void {
   }, [alerts])
 }
 
-/** Draws the menu bar ring: today's hours against today's target. */
-function drawTrayRing(progress: number, color: string, running: boolean): string {
+/**
+ * Draws the menu bar ring as a template image: macOS tints it to match a light or dark menu bar,
+ * so only alpha matters. The faint track is today's target, the solid arc is progress.
+ */
+function drawTrayRing(progress: number, running: boolean, paused: boolean): string {
   const size = 36
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const ctx = canvas.getContext('2d')!
   const c = size / 2
-  const r = 13
-  ctx.lineWidth = 4.5
+  const r = 12.5
   ctx.lineCap = 'round'
-  ctx.strokeStyle = 'rgba(140,160,150,0.45)'
+  ctx.lineWidth = 3.5
+  ctx.strokeStyle = 'rgba(0,0,0,0.28)'
   ctx.beginPath()
   ctx.arc(c, c, r, 0, Math.PI * 2)
   ctx.stroke()
   if (progress > 0) {
-    ctx.strokeStyle = '#6fcf97'
+    ctx.strokeStyle = '#000'
     ctx.beginPath()
     ctx.arc(c, c, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress))
     ctx.stroke()
   }
-  ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.arc(c, c, running ? 5 : 4, 0, Math.PI * 2)
-  ctx.fill()
+  ctx.fillStyle = '#000'
+  if (paused) {
+    ctx.fillRect(c - 4, c - 4.5, 2.6, 9)
+    ctx.fillRect(c + 1.4, c - 4.5, 2.6, 9)
+  } else if (running) {
+    ctx.beginPath()
+    ctx.arc(c, c, 4.5, 0, Math.PI * 2)
+    ctx.fill()
+  }
   return canvas.toDataURL('image/png')
 }
 
-/** Keeps the menu bar title, ring, and dropdown in sync with the app. */
+/** Keeps the menu bar icon, title, panel, and right-click menu in sync with the app. */
 export function useTraySync(): void {
   const data = useStore((s) => s.data)
   const timer = useStore((s) => s.timer)
   const p = useProjection()
   const h = useHours()
+  const energy = useEnergyPhase()
   const remaining = useTimerRemaining()
   const last = useRef('')
 
   const clock = fmtClock(remaining)
   const active = activeCourse(data.courses)
   const item = active ? p.items[active.code] : undefined
-  const progress = h.todayTarget > 0 ? h.todayHours / h.todayTarget : h.todayHours > 0 ? 1 : 0
+  const weekDone = !h.isRestDay && h.todayTarget === 0
+  const dayProgress =
+    h.todayTarget > 0 ? h.todayHours / h.todayTarget : h.todayHours > 0 || weekDone ? 1 : 0
+  const blockMs =
+    (timer.mode === 'focus' ? data.settings.focusMinutes : data.settings.breakMinutes) * 60_000
+  const blockProgress = timer.status === 'idle' ? 0 : 1 - remaining / blockMs
+  const todayIso = toISODate(new Date())
 
   useEffect(() => {
     const timerOn = timer.status !== 'idle'
     const title = timerOn
-      ? `${timer.mode === 'break' ? 'Break ' : ''}${clock}${timer.status === 'paused' ? ' ❚❚' : ''}`
+      ? `${timer.mode === 'break' ? 'Break ' : ''}${clock}`
       : h.isRestDay
-        ? 'Rest day'
-        : h.todayTarget === 0
-          ? `${fmtHours(h.todayHours)}h · week ✓`
-          : `${fmtHours(h.todayHours)}/${fmtHours(h.todayTarget)}h`
+        ? 'Rest'
+        : weekDone
+          ? `${fmtHours(h.todayHours)}h ✓`
+          : `${fmtHours(h.todayHours)} / ${fmtHours(h.todayTarget)}h`
+
+    const panel: TrayPanelData = {
+      date: format(new Date(), 'EEEE, MMM d'),
+      phase: energy.phase.name,
+      rising: energy.rising,
+      suggested: energy.phase.mode,
+      todayHours: h.todayHours,
+      todayTarget: h.todayTarget,
+      isRest: h.isRestDay,
+      weekDone,
+      weekHours: h.weekHours,
+      weekTarget: h.weekTarget,
+      streak: h.streak,
+      timer: { status: timer.status, mode: timer.mode, clock, progress: blockProgress },
+      course:
+        active && item
+          ? {
+              code: active.code,
+              name: active.name,
+              day: item.elapsedDays + 1,
+              of: Math.max(1, Math.ceil(item.budgetDays))
+            }
+          : null,
+      graduation: fmtLong(p.finish),
+      track: p.track.label,
+      trackColor: p.track.color,
+      workout: data.workouts[todayIso] ?? []
+    }
 
     const payload = {
       title,
-      image: drawTrayRing(progress, p.track.color, timer.status === 'running'),
+      image: drawTrayRing(
+        timerOn ? blockProgress : dayProgress,
+        timer.status === 'running',
+        timer.status === 'paused'
+      ),
       lines: [
         h.isRestDay
           ? `Rest day · ${fmtHours(h.todayHours)} h logged`
@@ -139,13 +188,29 @@ export function useTraySync(): void {
         `Graduation: ${fmtLong(p.finish)} (${p.track.label})`,
         h.streak > 1 ? `Streak: ${h.streak} days` : ''
       ].filter(Boolean),
-      timer: timer.status
+      timer: timer.status,
+      panel
     }
     const key = JSON.stringify(payload)
     if (key === last.current) return
     last.current = key
     window.api.updateTray(payload)
-  }, [clock, timer.status, timer.mode, h, p, progress, active, item])
+  }, [
+    clock,
+    timer.status,
+    timer.mode,
+    h,
+    p,
+    dayProgress,
+    blockProgress,
+    weekDone,
+    active,
+    item,
+    energy.phase,
+    energy.rising,
+    data.workouts,
+    todayIso
+  ])
 }
 
 /** Handles clicks from the menu bar dropdown and the global shortcut. */
@@ -157,6 +222,7 @@ export function useTrayActions(): void {
         if (action === 'toggle-timer') s.toggleTimer()
         else if (action === 'stop-timer') s.stopTimer()
         else if (action === 'open-focus') s.setFocusOpen(true)
+        else if (action.startsWith('focus:')) s.setFocusOpen(true, action.slice(6) as FocusKind)
       }),
     []
   )
@@ -205,4 +271,35 @@ export function useEnergyPhase(): { phase: EnergyPhase; hour: number; rising: bo
     return () => clearInterval(id)
   }, [])
   return { phase: phaseAt(hour, chrono), hour, rising: isRising(hour, chrono) }
+}
+
+const CHECKIN_KEY = 'pacer:checkin'
+
+/** One evening nudge when today's target isn't met yet, unless a block is already running. */
+export function useEveningCheckIn(): void {
+  useEffect(() => {
+    const check = (): void => {
+      const { data, timer } = useStore.getState()
+      const hour = data.settings.checkInHour
+      const now = new Date()
+      if (hour === null || now.getHours() < hour || timer.status === 'running') return
+      const day = todayISO()
+      if (localStorage.getItem(CHECKIN_KEY) === day) return
+      localStorage.setItem(CHECKIN_KEY, day)
+      const h = summarizeHours(data, fromISO(day))
+      if (h.isRestDay || h.todayTarget === 0) return
+      const left = h.todayTarget - h.todayHours
+      if (left <= 0.05) return
+      const blocks = Math.ceil((left * 60) / data.settings.focusMinutes)
+      window.api.notify(
+        'Evening check-in',
+        `${fmtHours(h.todayHours)} of ${fmtHours(h.todayTarget)} hours today. ${
+          blocks === 1 ? 'One more focus block' : `${blocks} focus blocks`
+        } would close it out, or call it a day and rest well.`
+      )
+    }
+    check()
+    const id = setInterval(check, 60_000)
+    return () => clearInterval(id)
+  }, [])
 }

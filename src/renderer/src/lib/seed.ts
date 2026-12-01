@@ -117,7 +117,8 @@ export function seedData(): AppData {
       ambientVolume: 0.4,
       ambientSound: 'forest',
       chronotype: 'bear',
-      icloudBackup: false
+      icloudBackup: false,
+      checkInHour: 20
     },
     sessions: [],
     youtube: { playlistUrl: '', apiKey: '', videos: [], tags: {} },
