@@ -122,7 +122,8 @@ export function seedData(): AppData {
     sessions: [],
     youtube: { playlistUrl: '', apiKey: '', videos: [], tags: {} },
     dismissed: {},
-    history: []
+    history: [],
+    workouts: {}
   }
 }
 
@@ -137,6 +138,7 @@ export function migrate(saved: AppData): AppData {
     youtube: { ...defaults.youtube, ...saved.youtube },
     sessions: saved.sessions ?? [],
     history: saved.history ?? [],
+    workouts: saved.workouts ?? {},
     courses: saved.courses.map((c) => {
       const seed = seedByCode.get(c.code)
       return {

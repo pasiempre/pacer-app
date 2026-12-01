@@ -267,6 +267,16 @@ export function InsightsView(): React.JSX.Element {
                 <span className="text-sage-100">{w.passed.length ? w.passed.join(', ') : '0'}</span>
               </div>
               <div className="flex justify-between">
+                <span className="text-mist">Workouts</span>
+                <span className="text-sage-100">
+                  {w.days.filter((d) => data.workouts[d.iso]?.length).length}
+                  {(() => {
+                    const groups = new Set(w.days.flatMap((d) => data.workouts[d.iso] ?? []))
+                    return groups.size ? ` · ${[...groups].join(', ')}` : ''
+                  })()}
+                </span>
+              </div>
+              <div className="flex justify-between">
                 <span className="text-mist">Last week</span>
                 <span className="text-sage-100">{fmtHours(w.prevWeekHours)} h</span>
               </div>

@@ -1,6 +1,8 @@
 import { differenceInCalendarDays, format } from 'date-fns'
 import { motion } from 'motion/react'
-import { ArrowUpRight, Moon, Pause, Play, Plus, Sun } from 'lucide-react'
+import { ArrowUpRight, Pause, Play, Plus } from 'lucide-react'
+import { DaySwitch } from '../components/DaySwitch'
+import { MovementCard } from '../components/Movement'
 import { useStore } from '../store'
 import {
   fmtClock,
@@ -144,7 +146,8 @@ function TodayCard(): React.JSX.Element {
   const { setFocusOpen, toggleTimer, logMinutes, data } = useStore()
   const remaining = useTimerRemaining()
   const active = activeCourse(data.courses)
-  const pct = h.todayTarget ? h.todayHours / h.todayTarget : 0
+  const weekDone = !h.isRestDay && h.todayTarget === 0
+  const pct = h.todayTarget ? h.todayHours / h.todayTarget : weekDone ? 1 : 0
   const weekPct = h.weekHours / h.weekTarget
   const expectedPct = (h.weekExpectedSoFar + h.todayTarget) / h.weekTarget
 
@@ -162,9 +165,11 @@ function TodayCard(): React.JSX.Element {
           <div className="text-sm text-sage-200">
             {h.isRestDay
               ? 'Rest day. Recharge.'
-              : pct >= 1
-                ? 'Target hit. Anything more is a bonus.'
-                : `${fmtHours(Math.max(0, h.todayTarget - h.todayHours))} hours to go`}
+              : weekDone
+                ? 'Week goal reached. Anything more is a bonus.'
+                : pct >= 1
+                  ? 'Target hit. Anything more is a bonus.'
+                  : `${fmtHours(Math.max(0, h.todayTarget - h.todayHours))} hours to go`}
           </div>
           <div className="mt-1 text-xs text-fog">
             {h.streak > 0 ? `${h.streak}-day streak` : 'Start a streak today'}
@@ -221,7 +226,7 @@ function TodayCard(): React.JSX.Element {
 }
 
 export function Dashboard(): React.JSX.Element {
-  const { data, toggleRestDay, openCourse, setFocusOpen } = useStore()
+  const { data, openCourse, setFocusOpen } = useStore()
   const p = useProjection()
   const h = useHours()
   const alerts = useAlerts()
@@ -233,7 +238,6 @@ export function Dashboard(): React.JSX.Element {
     streak: h.streak
   })
   const todayIso = toISODate(now)
-  const isRest = data.settings.restDays.includes(todayIso)
   const active = activeCourse(data.courses)
   const next = nextCourse(data.courses)
   const grading = data.courses.filter((c) => c.phase === 'submitted')
@@ -258,10 +262,7 @@ export function Dashboard(): React.JSX.Element {
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button variant={isRest ? 'soft' : 'ghost'} onClick={() => toggleRestDay(todayIso)}>
-            {isRest ? <Moon size={15} /> : <Sun size={15} />}
-            {isRest ? 'Resting today' : 'Rest day'}
-          </Button>
+          <DaySwitch iso={todayIso} />
           <Button
             variant="primary"
             onClick={() => setFocusOpen(true, phase.mode)}
@@ -328,6 +329,10 @@ export function Dashboard(): React.JSX.Element {
 
           <motion.div {...fade(2)}>
             <TodayCard />
+          </motion.div>
+
+          <motion.div {...fade(2)}>
+            <MovementCard now={now} />
           </motion.div>
 
           {alerts.length > 0 && (

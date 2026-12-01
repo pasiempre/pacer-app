@@ -36,6 +36,10 @@ export function summarizeHours(data: AppData, now: Date): HoursSummary {
     if (iso !== todayIso && iso >= settings.programStart && !rest.has(iso))
       weekExpectedSoFar += dailyTarget
   }
+  // Unmarked days still leave room for one rest day: the week never expects more than its goal.
+  weekExpectedSoFar = Math.min(weekExpectedSoFar, settings.weeklyHours)
+  const todayHours = byDate.get(todayIso) ?? 0
+  const weekLeft = Math.max(0, settings.weeklyHours - (weekHours - todayHours))
 
   // A day counts toward the streak if you hit half your target or marked it as rest.
   // Today only extends the streak once it qualifies, it never breaks it.
@@ -51,8 +55,8 @@ export function summarizeHours(data: AppData, now: Date): HoursSummary {
 
   const isRestDay = rest.has(todayIso)
   return {
-    todayHours: byDate.get(todayIso) ?? 0,
-    todayTarget: isRestDay ? 0 : dailyTarget,
+    todayHours,
+    todayTarget: isRestDay ? 0 : Math.min(dailyTarget, weekLeft),
     isRestDay,
     weekHours,
     weekTarget: settings.weeklyHours,

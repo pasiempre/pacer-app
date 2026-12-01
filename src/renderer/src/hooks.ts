@@ -121,7 +121,9 @@ export function useTraySync(): void {
       ? `${timer.mode === 'break' ? 'Break ' : ''}${clock}${timer.status === 'paused' ? ' ❚❚' : ''}`
       : h.isRestDay
         ? 'Rest day'
-        : `${fmtHours(h.todayHours)}/${fmtHours(h.todayTarget)}h`
+        : h.todayTarget === 0
+          ? `${fmtHours(h.todayHours)}h · week ✓`
+          : `${fmtHours(h.todayHours)}/${fmtHours(h.todayTarget)}h`
 
     const payload = {
       title,

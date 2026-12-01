@@ -4,6 +4,7 @@ import {
   AppData,
   Course,
   Flashcard,
+  MuscleGroup,
   Phase,
   Section,
   Settings,
@@ -68,6 +69,8 @@ interface State {
   updateSettings: (patch: Partial<Settings>) => void
   updateYouTube: (patch: Partial<YouTubeSettings>) => void
   toggleRestDay: (iso: string) => void
+  setRestDay: (iso: string, rest: boolean) => void
+  toggleWorkout: (iso: string, group: MuscleGroup) => void
   dismiss: (key: string) => void
   markMentorAsked: (code: string) => void
   logMinutes: (
@@ -273,6 +276,20 @@ export const useStore = create<State>((set, get) => {
         if (days.has(iso)) days.delete(iso)
         else days.add(iso)
         return { data: { ...s.data, settings: { ...s.data.settings, restDays: [...days].sort() } } }
+      }),
+
+    setRestDay: (iso, rest) => {
+      if (get().data.settings.restDays.includes(iso) !== rest) get().toggleRestDay(iso)
+    },
+
+    toggleWorkout: (iso, group) =>
+      set((s) => {
+        const cur = s.data.workouts[iso] ?? []
+        const next = cur.includes(group) ? cur.filter((g) => g !== group) : [...cur, group]
+        const workouts = { ...s.data.workouts }
+        if (next.length) workouts[iso] = next
+        else delete workouts[iso]
+        return { data: { ...s.data, workouts } }
       }),
 
     dismiss: (key) =>

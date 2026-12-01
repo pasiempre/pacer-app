@@ -114,7 +114,21 @@ export interface AppData {
   dismissed: Record<string, string>
   /** One projected-graduation snapshot per day, for weekly insights. */
   history: ProjectionSnapshot[]
+  /** Date -> muscle groups trained that day. */
+  workouts: Record<string, MuscleGroup[]>
 }
+
+export const MUSCLE_GROUPS = [
+  'Chest',
+  'Back',
+  'Shoulders',
+  'Biceps',
+  'Triceps',
+  'Legs',
+  'Core',
+  'Cardio'
+] as const
+export type MuscleGroup = (typeof MUSCLE_GROUPS)[number]
 
 export const WORKING_PHASES: Phase[] = ['studying', 'test_prep', 'ready']
 

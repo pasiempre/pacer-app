@@ -10,11 +10,15 @@ import {
   startOfWeek
 } from 'date-fns'
 import { motion, AnimatePresence } from 'motion/react'
-import { ChevronLeft, ChevronRight, Moon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Dumbbell, Moon } from 'lucide-react'
+import { format } from 'date-fns'
+import { DaySwitch } from '../components/DaySwitch'
+import { WorkoutPicker } from '../components/Movement'
+import { fmtHours } from '../lib/hours'
 import { useStore } from '../store'
 import { useProjection, useToday } from '../hooks'
 import { PlanItem } from '../lib/pace'
-import { TERM_ENDS, fmtMonthYear, fmtShort, toISODate } from '../lib/dates'
+import { TERM_ENDS, fmtMonthYear, fmtShort, fromISO, toISODate } from '../lib/dates'
 import { Button, Card, Label } from '../components/ui'
 import { cx } from '../lib/cx'
 
@@ -26,10 +30,14 @@ const KIND_STYLE: Record<PlanItem['kind'], string> = {
 }
 
 export function CalendarView(): React.JSX.Element {
-  const { data, toggleRestDay, openCourse } = useStore()
+  const { data, openCourse } = useStore()
   const p = useProjection()
   const now = useToday()
   const [month, setMonth] = useState(startOfMonth(now))
+  const [selected, setSelected] = useState(toISODate(now))
+  const selectedHours = data.sessions
+    .filter((s) => s.date === selected)
+    .reduce((n, s) => n + s.minutes / 60, 0)
   const rest = new Set(data.settings.restDays)
   const termEnds = new Set(TERM_ENDS.map(toISODate))
 
@@ -66,8 +74,8 @@ export function CalendarView(): React.JSX.Element {
               {fmtMonthYear(month)}
             </h1>
             <div className="mt-1 text-sm text-fog">
-              Click a day to mark it as a rest day. The plan already assumes about one rest day a
-              week.
+              Pick a day to set it as active or rest and log a workout. The plan already assumes
+              about one rest day a week.
             </div>
           </div>
           <div className="flex gap-2">
@@ -101,16 +109,18 @@ export function CalendarView(): React.JSX.Element {
                 const items = coursesOn(d)
                 const isToday = iso === toISODate(now)
                 const isRest = rest.has(iso)
+                const trained = data.workouts[iso]
                 return (
                   <div
                     key={iso}
-                    onClick={() => toggleRestDay(iso)}
+                    onClick={() => setSelected(iso)}
                     className={cx(
                       'group relative flex min-h-[92px] cursor-pointer flex-col gap-1 rounded-xl p-1.5 transition-colors',
                       isSameMonth(d, month)
                         ? 'bg-white/[0.025] hover:bg-white/[0.05]'
                         : 'opacity-35',
-                      isToday && 'ring-1 ring-moss-400/50',
+                      isToday && 'ring-1 ring-white/40',
+                      selected === iso && 'ring-1 ring-white',
                       isRest && 'bg-forest-950/60'
                     )}
                   >
@@ -118,7 +128,14 @@ export function CalendarView(): React.JSX.Element {
                       <span className={cx('text-xs', isToday ? 'text-moss-300' : 'text-fog')}>
                         {d.getDate()}
                       </span>
-                      {isRest && <Moon size={11} className="text-mist" />}
+                      <span className="flex items-center gap-1">
+                        {trained && (
+                          <span title={trained.join(', ')}>
+                            <Dumbbell size={11} className="text-sage-200" />
+                          </span>
+                        )}
+                        {isRest && <Moon size={11} className="text-mist" />}
+                      </span>
                     </div>
                     {termEnds.has(iso) && (
                       <div className="rounded-md bg-honey/15 px-1.5 py-0.5 text-[10px] text-honey">
@@ -155,8 +172,17 @@ export function CalendarView(): React.JSX.Element {
         </Card>
       </div>
 
-      <div className="pt-[76px]">
-        <Card className="max-h-[calc(100vh-150px)] overflow-y-auto p-5">
+      <div className="flex flex-col gap-4 pt-[76px]">
+        <Card className="p-5">
+          <Label>{format(fromISO(selected), 'EEEE, MMM d')}</Label>
+          <DaySwitch iso={selected} size="sm" />
+          <div className="mt-3 text-xs text-fog">
+            {selectedHours > 0 ? `${fmtHours(selectedHours)} h studied` : 'No study time logged'}
+          </div>
+          <div className="mt-4 mb-2 text-xs text-mist">Workout</div>
+          <WorkoutPicker iso={selected} />
+        </Card>
+        <Card className="max-h-[calc(100vh-420px)] overflow-y-auto p-5">
           <Label>Projected timeline</Label>
           <div className="relative mt-2 pl-4">
             <div className="absolute top-1 bottom-1 left-[5px] w-px bg-white/[0.08]" />

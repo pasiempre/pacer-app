@@ -282,6 +282,25 @@ export function SettingsView(): React.JSX.Element {
             value={s.showInDock}
             onChange={(v) => updateSettings({ showInDock: v })}
           />
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="text-sm text-sage-200">Notifications</div>
+              <div className="text-xs text-fog">
+                Alerts arrive as macOS banners. If nothing shows, allow WGU Pacer in System Settings
+                › Notifications.
+              </div>
+            </div>
+            <Button
+              onClick={() =>
+                window.api.notify(
+                  'D199 submitted. Keep the momentum going.',
+                  'This is what a Pacer alert looks like. Click it to open the app.'
+                )
+              }
+            >
+              Send a test
+            </Button>
+          </div>
           <Toggle
             label="Back up to iCloud Drive"
             hint="Copies your data to iCloud Drive › WGU Pacer at most once an hour."
