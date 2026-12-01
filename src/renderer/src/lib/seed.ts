@@ -1,4 +1,5 @@
 import { AppData, Assessment, Course, TIER_HOURS, Tier } from './types'
+import { SUMMARIES } from './summaries'
 
 type SeedRow = [
   code: string,
@@ -86,6 +87,10 @@ export function seedCourses(): Course[] {
     wguUrl: `https://my.wgu.edu/courses/course/${id}`,
     phase: 'not_started',
     sections: [],
+    rubric: [],
+    flashcards: [],
+    links: [],
+    summary: SUMMARIES[code] ?? '',
     attempts: 0,
     notes: '',
     tips: tips ?? '',
@@ -104,8 +109,39 @@ export function seedData(): AppData {
       studyDaysPerWeek: 6,
       cusBefore: 34,
       totalCus: 122,
-      restDays: []
+      restDays: [],
+      focusMinutes: 50,
+      breakMinutes: 10,
+      launchAtLogin: true,
+      showInDock: true,
+      ambientVolume: 0.4,
+      ambientSound: 'forest'
     },
+    sessions: [],
+    youtube: { playlistUrl: '', apiKey: '', videos: [], tags: {} },
     dismissed: {}
+  }
+}
+
+/** Fills in fields added after the data file was first created. */
+export function migrate(saved: AppData): AppData {
+  const defaults = seedData()
+  const seedByCode = new Map(defaults.courses.map((c) => [c.code, c]))
+  return {
+    ...defaults,
+    ...saved,
+    settings: { ...defaults.settings, ...saved.settings },
+    youtube: { ...defaults.youtube, ...saved.youtube },
+    sessions: saved.sessions ?? [],
+    courses: saved.courses.map((c) => {
+      const seed = seedByCode.get(c.code)
+      return {
+        ...c,
+        rubric: c.rubric ?? [],
+        flashcards: c.flashcards ?? [],
+        links: c.links ?? [],
+        summary: c.summary ?? seed?.summary ?? ''
+      }
+    })
   }
 }

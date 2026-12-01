@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
 const api = {
@@ -8,7 +8,14 @@ const api = {
   exportData: (data: unknown): Promise<boolean> => ipcRenderer.invoke('data:export', data),
   notify: (title: string, body: string): Promise<void> => ipcRenderer.invoke('notify', title, body),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('open-external', url),
-  copyText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text)
+  copyText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
+  updateTray: (payload: unknown): void => ipcRenderer.send('tray:update', payload),
+  setAppPrefs: (prefs: unknown): void => ipcRenderer.send('app:prefs', prefs),
+  onTrayAction: (cb: (action: string) => void): (() => void) => {
+    const listener = (_e: IpcRendererEvent, action: string): void => cb(action)
+    ipcRenderer.on('tray:action', listener)
+    return () => ipcRenderer.removeListener('tray:action', listener)
+  }
 }
 
 if (process.contextIsolated) {

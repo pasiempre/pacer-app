@@ -21,7 +21,7 @@ const TONE: Record<AlertTone, { ring: string; icon: React.JSX.Element }> = {
 }
 
 export function AlertsStrip({ alerts }: { alerts: PacerAlert[] }): React.JSX.Element | null {
-  const { dismiss, startCourse, openCourse, data, markMentorAsked } = useStore()
+  const { dismiss, startCourse, openCourse, data, markMentorAsked, setFocusOpen } = useStore()
 
   const close = (a: PacerAlert): void => {
     if (a.key.startsWith('pa-submitted:')) markMentorAsked(a.key.split(':')[1])
@@ -73,6 +73,17 @@ export function AlertsStrip({ alerts }: { alerts: PacerAlert[] }): React.JSX.Ele
                           className="py-1.5 text-xs"
                         >
                           Start {act.code} <ArrowRight size={13} />
+                        </Button>
+                      )
+                    if (act.kind === 'start-focus')
+                      return (
+                        <Button
+                          key="focus"
+                          variant="primary"
+                          onClick={() => setFocusOpen(true)}
+                          className="py-1.5 text-xs"
+                        >
+                          <Leaf size={13} /> Start a focus block
                         </Button>
                       )
                     return (

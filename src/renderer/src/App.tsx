@@ -1,9 +1,18 @@
 import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useStore } from './store'
-import { useAlertNotifications, useAlerts } from './hooks'
+import {
+  useAlertNotifications,
+  useAlerts,
+  useAppPrefs,
+  useTimerTicker,
+  useTrayActions,
+  useTraySync
+} from './hooks'
 import { Sidebar } from './components/Sidebar'
 import { CourseDrawer } from './components/CourseDrawer'
+import { FocusMode } from './components/FocusMode'
+import { Celebration } from './components/Celebration'
 import { Dashboard } from './views/Dashboard'
 import { Courses } from './views/Courses'
 import { CalendarView } from './views/CalendarView'
@@ -25,8 +34,13 @@ function Ambient(): React.JSX.Element {
   )
 }
 
-function AlertNotifier(): null {
+/** Background work that runs whenever the app is open, even with the window hidden. */
+function BackgroundServices(): null {
   useAlertNotifications(useAlerts())
+  useTimerTicker()
+  useTraySync()
+  useTrayActions()
+  useAppPrefs()
   return null
 }
 
@@ -62,8 +76,10 @@ function App(): React.JSX.Element {
           )}
         </div>
       </main>
-      {loaded && <AlertNotifier />}
+      {loaded && <BackgroundServices />}
       <CourseDrawer />
+      <FocusMode />
+      <Celebration />
     </div>
   )
 }

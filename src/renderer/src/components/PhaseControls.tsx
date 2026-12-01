@@ -2,7 +2,7 @@ import { format, parseISO } from 'date-fns'
 import { Check, Flag, Play, RotateCcw, Send, Sparkles, Undo2 } from 'lucide-react'
 import { useStore } from '../store'
 import { Course, Phase, PHASE_LABELS } from '../lib/types'
-import { bloom } from '../lib/celebrate'
+import { announcePass } from '../lib/celebrate'
 import { fmtLong, fromISO } from '../lib/dates'
 import { Button } from './ui'
 import { cx } from '../lib/cx'
@@ -44,6 +44,17 @@ export function PhaseStepper({ course }: { course: Course }): React.JSX.Element 
   )
 }
 
+function RubricHint({ course }: { course: Course }): React.JSX.Element | null {
+  if (!course.rubric.length) return null
+  const done = course.rubric.filter((r) => r.done).length
+  const all = done === course.rubric.length
+  return (
+    <span className={cx('text-xs', all ? 'text-moss-300' : 'text-honey')}>
+      {all ? 'Every rubric item checked' : `${done}/${course.rubric.length} rubric items checked`}
+    </span>
+  )
+}
+
 const toLocalInput = (iso?: string): string =>
   iso ? format(parseISO(iso), "yyyy-MM-dd'T'HH:mm") : ''
 
@@ -57,7 +68,7 @@ export function PhaseActions({
   const { startCourse, setPhase, passCourse, failAttempt, updateCourse } = useStore()
   const pass = (): void => {
     passCourse(course.code)
-    bloom()
+    announcePass(course.code)
   }
 
   switch (course.phase) {
@@ -110,6 +121,7 @@ export function PhaseActions({
             <Sparkles size={15} />{' '}
             {course.assessment === 'OA' ? "I'm ready, book the exam" : 'Draft is ready'}
           </Button>
+          {course.assessment === 'PA' && <RubricHint course={course} />}
         </div>
       )
 
@@ -137,9 +149,12 @@ export function PhaseActions({
               </Button>
             </>
           ) : (
-            <Button variant="primary" onClick={() => setPhase(course.code, 'submitted')}>
-              <Send size={15} /> Submitted
-            </Button>
+            <>
+              <Button variant="primary" onClick={() => setPhase(course.code, 'submitted')}>
+                <Send size={15} /> Submitted
+              </Button>
+              <RubricHint course={course} />
+            </>
           )}
         </div>
       )

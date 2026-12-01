@@ -2,6 +2,7 @@ import { differenceInHours, parseISO } from 'date-fns'
 import { AppData } from './types'
 import { activeCourse, nextCourse, Projection } from './pace'
 import { currentTermEnd, daysUntil, fmtLong, todayISO } from './dates'
+import { fmtHours, HoursSummary } from './hours'
 
 export type AlertTone = 'calm' | 'nudge' | 'urgent'
 
@@ -9,6 +10,7 @@ export type AlertAction =
   | { kind: 'start-next'; code: string }
   | { kind: 'open-course'; code: string }
   | { kind: 'open-url'; url: string; label: string }
+  | { kind: 'start-focus' }
 
 export interface PacerAlert {
   key: string
@@ -20,10 +22,22 @@ export interface PacerAlert {
   daily: boolean
 }
 
-export function computeAlerts(data: AppData, p: Projection): PacerAlert[] {
+export function computeAlerts(data: AppData, p: Projection, hours: HoursSummary): PacerAlert[] {
   const alerts: PacerAlert[] = []
   const active = activeCourse(data.courses)
   const next = nextCourse(data.courses)
+
+  const behind = hours.weekExpectedSoFar - hours.weekHours
+  if (behind >= hours.todayTarget && behind >= 2) {
+    alerts.push({
+      key: `hours-behind:${todayISO()}`,
+      tone: behind >= hours.weekTarget / 4 ? 'urgent' : 'nudge',
+      title: `${fmtHours(behind)} hours behind this week`,
+      body: `You've logged ${fmtHours(hours.weekHours)} of the ${fmtHours(hours.weekExpectedSoFar)} hours planned so far this week. A couple of extra focus blocks today closes the gap.`,
+      actions: [{ kind: 'start-focus' }],
+      daily: true
+    })
+  }
 
   for (const c of data.courses) {
     if (c.phase !== 'submitted' || c.mentorAsked) continue

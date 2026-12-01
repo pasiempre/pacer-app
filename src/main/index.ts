@@ -1,8 +1,19 @@
-import { app, shell, BrowserWindow, ipcMain, Notification, clipboard, dialog } from 'electron'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  ipcMain,
+  Notification,
+  clipboard,
+  dialog,
+  globalShortcut,
+  session
+} from 'electron'
 import { join } from 'path'
 import { mkdir, readFile, readdir, rename, unlink, writeFile, copyFile } from 'fs/promises'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { setupTray } from './tray'
 
 app.setName('WGU Pacer')
 
@@ -61,7 +72,10 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('notify', (_e, title: string, body: string) => {
-    if (Notification.isSupported()) new Notification({ title, body, silent: false }).show()
+    if (!Notification.isSupported()) return
+    const n = new Notification({ title, body, silent: false })
+    n.on('click', showWindow)
+    n.show()
   })
 
   ipcMain.handle('open-external', (_e, url: string) => {
@@ -72,8 +86,19 @@ function registerIpc(): void {
   ipcMain.handle('clipboard:write', (_e, text: string) => clipboard.writeText(text))
 }
 
+let mainWindow: BrowserWindow | null = null
+let quitting = false
+
+function showWindow(): void {
+  if (!mainWindow) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.show()
+  mainWindow.focus()
+}
+
 function createWindow(): void {
-  const mainWindow = new BrowserWindow({
+  const startHidden = app.getLoginItemSettings().wasOpenedAtLogin
+  mainWindow = new BrowserWindow({
     width: 1320,
     height: 860,
     minWidth: 1040,
@@ -85,16 +110,24 @@ function createWindow(): void {
     vibrancy: 'under-window',
     visualEffectState: 'active',
     backgroundColor: '#00000000',
-    transparent: process.platform === 'darwin',
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: false,
+      // The focus timer and menu bar keep running while the window is hidden.
+      backgroundThrottling: false
     }
   })
 
   mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+    if (!startHidden) mainWindow?.show()
+  })
+
+  // Closing the window keeps Pacer running in the menu bar; Cmd+Q quits.
+  mainWindow.on('close', (e) => {
+    if (quitting) return
+    e.preventDefault()
+    mainWindow?.hide()
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -109,19 +142,61 @@ function createWindow(): void {
   }
 }
 
-app.whenReady().then(() => {
-  electronApp.setAppUserModelId('edu.wgu.pacer')
+/** YouTube refuses to play embeds that arrive without a Referer, which is what file:// pages send. */
+function allowYouTubeEmbeds(): void {
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'] },
+    (details, callback) => {
+      const headers = details.requestHeaders
+      if (!headers['Referer'] && !headers['referer']) headers['Referer'] = 'https://wgu-pacer.app/'
+      callback({ requestHeaders: headers })
+    }
+  )
+}
 
-  app.on('browser-window-created', (_, window) => {
-    optimizer.watchWindowShortcuts(window)
+function registerAppPrefs(): void {
+  ipcMain.on('app:prefs', (_e, prefs: { launchAtLogin: boolean; showInDock: boolean }) => {
+    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: prefs.launchAtLogin })
+    if (process.platform === 'darwin') {
+      if (prefs.showInDock) app.dock?.show()
+      else app.dock?.hide()
+    }
   })
+}
 
-  registerIpc()
-  createWindow()
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', showWindow)
 
-  app.on('activate', function () {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  app.whenReady().then(() => {
+    electronApp.setAppUserModelId('edu.wgu.pacer')
+    if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(icon)
+
+    app.on('browser-window-created', (_, window) => {
+      optimizer.watchWindowShortcuts(window)
+    })
+
+    registerIpc()
+    registerAppPrefs()
+    allowYouTubeEmbeds()
+    createWindow()
+    setupTray(() => mainWindow, showWindow)
+
+    globalShortcut.register('Ctrl+Alt+Space', () => {
+      mainWindow?.webContents.send('tray:action', 'toggle-timer')
+    })
+
+    app.on('activate', showWindow)
   })
+}
+
+app.on('before-quit', () => {
+  quitting = true
+})
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll()
 })
 
 app.on('window-all-closed', () => {

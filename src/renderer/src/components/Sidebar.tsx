@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { useStore, View } from '../store'
 import { useProjection } from '../hooks'
 import { cx } from '../lib/cx'
+import { Owl } from './Owl'
 
 const NAV: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Today', icon: LayoutDashboard },
@@ -12,7 +13,7 @@ const NAV: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
 ]
 
 export function Sidebar(): React.JSX.Element {
-  const { view, setView, data } = useStore()
+  const { view, setView, data, setFocusOpen } = useStore()
   const p = useProjection()
   const total = data.settings.cusBefore + p.earnedCus
   const pct = total / data.settings.totalCus
@@ -20,14 +21,21 @@ export function Sidebar(): React.JSX.Element {
   return (
     <aside className="drag flex w-[220px] shrink-0 flex-col border-r border-white/[0.05] bg-forest-950/40 px-4 pt-14 pb-5">
       <div className="no-drag mb-8 flex items-center gap-2.5 px-2">
-        <div className="grid h-9 w-9 place-items-center rounded-xl bg-moss-400/15">
-          <Sprout size={18} className="text-moss-300" />
+        <div className="grid h-9 w-9 place-items-center rounded-xl bg-owl/15">
+          <Owl size={20} className="text-owl" />
         </div>
         <div>
           <div className="font-display text-lg leading-none text-sage-100">Pacer</div>
-          <div className="mt-1 text-[10px] tracking-[0.18em] text-fog">B.S. DATA ANALYTICS</div>
+          <div className="mt-1 text-[10px] tracking-[0.18em] text-fog">WGU · DATA ANALYTICS</div>
         </div>
       </div>
+
+      <button
+        onClick={() => setFocusOpen(true)}
+        className="no-drag mb-5 flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-moss-400/15 px-3 py-2.5 text-sm text-moss-300 transition-colors hover:bg-moss-400/25"
+      >
+        <Sprout size={16} /> Enter focus
+      </button>
 
       <nav className="no-drag flex flex-col gap-1">
         {NAV.map(({ id, label, icon: Icon }) => (

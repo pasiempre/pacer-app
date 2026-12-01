@@ -1,5 +1,12 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 
+interface TrayPayload {
+  title: string
+  image: string
+  lines: string[]
+  timer: 'idle' | 'running' | 'paused'
+}
+
 interface PacerApi {
   loadData: () => Promise<unknown>
   saveData: (data: unknown) => Promise<void>
@@ -8,6 +15,9 @@ interface PacerApi {
   notify: (title: string, body: string) => Promise<void>
   openExternal: (url: string) => Promise<void>
   copyText: (text: string) => Promise<void>
+  updateTray: (payload: TrayPayload) => void
+  setAppPrefs: (prefs: { launchAtLogin: boolean; showInDock: boolean }) => void
+  onTrayAction: (cb: (action: string) => void) => () => void
 }
 
 declare global {

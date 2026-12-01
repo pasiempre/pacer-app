@@ -9,6 +9,36 @@ export interface Section {
   doneAt?: string
 }
 
+export interface Flashcard {
+  id: string
+  front: string
+  back: string
+  /** Leitner box 1–5; higher boxes come back less often. */
+  box: number
+  due: string
+}
+
+export interface SavedLink {
+  id: string
+  title: string
+  url: string
+}
+
+export interface StudySession {
+  id: string
+  code: string | null
+  /** Local date the session counts toward. */
+  date: string
+  minutes: number
+  source: 'timer' | 'manual'
+}
+
+export interface YouTubeVideo {
+  id: string
+  title: string
+  thumb: string
+}
+
 export interface Course {
   code: string
   name: string
@@ -19,6 +49,10 @@ export interface Course {
   wguUrl: string
   phase: Phase
   sections: Section[]
+  rubric: Section[]
+  flashcards: Flashcard[]
+  links: SavedLink[]
+  summary: string
   startedAt?: string
   submittedAt?: string
   passedAt?: string
@@ -39,12 +73,31 @@ export interface Settings {
   cusBefore: number
   totalCus: number
   restDays: string[]
+  focusMinutes: number
+  breakMinutes: number
+  launchAtLogin: boolean
+  showInDock: boolean
+  ambientVolume: number
+  ambientSound: AmbientSound
+}
+
+export type AmbientSound = 'off' | 'forest' | 'rain' | 'drone'
+
+export interface YouTubeSettings {
+  playlistUrl: string
+  apiKey: string
+  videos: YouTubeVideo[]
+  /** videoId -> course code */
+  tags: Record<string, string>
+  fetchedAt?: string
 }
 
 export interface AppData {
   version: 1
   courses: Course[]
   settings: Settings
+  sessions: StudySession[]
+  youtube: YouTubeSettings
   dismissed: Record<string, string>
 }
 

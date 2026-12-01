@@ -1,5 +1,12 @@
 import confetti from 'canvas-confetti'
 
+export const PASSED_EVENT = 'pacer:passed'
+
+export function announcePass(code: string): void {
+  bloom()
+  window.dispatchEvent(new CustomEvent(PASSED_EVENT, { detail: code }))
+}
+
 const LEAVES = ['#7ccf9f', '#a6e3bf', '#5fb88a', '#cfe5d6', '#e8d9a8']
 
 /** A small, soft burst where you clicked: for checking off a section. */

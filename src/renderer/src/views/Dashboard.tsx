@@ -1,12 +1,15 @@
-import { format } from 'date-fns'
+import { differenceInCalendarDays, format } from 'date-fns'
 import { motion } from 'motion/react'
-import { ArrowUpRight, Moon, Sun } from 'lucide-react'
+import { ArrowUpRight, Leaf, Moon, Pause, Play, Plus, Sun } from 'lucide-react'
 import { useStore } from '../store'
-import { useAlerts, useProjection, useToday } from '../hooks'
+import { fmtClock, useAlerts, useHours, useProjection, useTimerRemaining, useToday } from '../hooks'
 import { activeCourse, nextCourse, Projection } from '../lib/pace'
-import { currentTermEnd, daysUntil, fmtLong, fmtShort, toISODate } from '../lib/dates'
+import { currentTermEnd, daysUntil, fmtLong, fmtShort, fromISO, toISODate } from '../lib/dates'
 import { Course } from '../lib/types'
+import { fmtHours } from '../lib/hours'
+import { dailyLine } from '../lib/quotes'
 import { Gauge } from '../components/Gauge'
+import { Owl } from '../components/Owl'
 import { AlertsStrip } from '../components/AlertsStrip'
 import { PhaseActions, PhaseStepper } from '../components/PhaseControls'
 import { AssessmentPill, Button, Card, Label, Ring, TierPill } from '../components/ui'
@@ -106,11 +109,116 @@ function Stat({
   )
 }
 
+const TERM_STARTS = ['2026-12-01', '2027-06-01', '2027-12-01', '2028-06-01', '2028-12-01'].map(
+  fromISO
+)
+const FIRST_TERM_NUMBER = 3
+
+function termIndex(now: Date): number {
+  let i = 0
+  TERM_STARTS.forEach((t, j) => {
+    if (now >= t) i = j
+  })
+  return i
+}
+const termNumber = (now: Date): number => FIRST_TERM_NUMBER + termIndex(now)
+const termWeek = (now: Date): number =>
+  Math.floor(differenceInCalendarDays(now, TERM_STARTS[termIndex(now)]) / 7) + 1
+
+function TodayCard(): React.JSX.Element {
+  const h = useHours()
+  const timer = useStore((s) => s.timer)
+  const { setFocusOpen, toggleTimer, logMinutes, data } = useStore()
+  const remaining = useTimerRemaining()
+  const active = activeCourse(data.courses)
+  const pct = h.todayTarget ? h.todayHours / h.todayTarget : 0
+  const weekPct = h.weekHours / h.weekTarget
+  const expectedPct = (h.weekExpectedSoFar + h.todayTarget) / h.weekTarget
+
+  return (
+    <Card className="p-6">
+      <div className="flex items-center gap-5">
+        <Ring value={pct} size={84} stroke={6}>
+          <div className="text-center leading-tight">
+            <div className="font-display text-xl text-sage-100">{fmtHours(h.todayHours)}</div>
+            <div className="text-[10px] text-fog">of {fmtHours(h.todayTarget)}h</div>
+          </div>
+        </Ring>
+        <div className="min-w-0 flex-1">
+          <Label>Today</Label>
+          <div className="text-sm text-sage-200">
+            {h.isRestDay
+              ? 'Rest day. Recharge.'
+              : pct >= 1
+                ? 'Target hit. Anything more is a bonus.'
+                : `${fmtHours(Math.max(0, h.todayTarget - h.todayHours))} hours to go`}
+          </div>
+          <div className="mt-1 text-xs text-fog">
+            {h.streak > 0 ? `${h.streak}-day streak` : 'Start a streak today'}
+            {active ? ` · logging to ${active.code}` : ''}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {timer.status === 'idle' ? (
+              <Button
+                variant="primary"
+                className="py-1.5 text-xs"
+                onClick={() => setFocusOpen(true)}
+              >
+                <Play size={13} /> Start focus
+              </Button>
+            ) : (
+              <Button variant="primary" className="py-1.5 text-xs" onClick={toggleTimer}>
+                {timer.status === 'running' ? <Pause size={13} /> : <Play size={13} />}
+                {timer.mode === 'break' ? 'Break' : 'Focus'} {fmtClock(remaining)}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              className="py-1.5 text-xs"
+              onClick={() => logMinutes(active?.code ?? null, 30, 'manual')}
+              title="Log 30 minutes studied away from the timer"
+            >
+              <Plus size={13} /> 30m
+            </Button>
+          </div>
+        </div>
+      </div>
+      <div className="mt-5">
+        <div className="mb-1.5 flex justify-between text-[11px]">
+          <span className="text-fog">This week</span>
+          <span className="text-mist">
+            {fmtHours(h.weekHours)} / {h.weekTarget} h
+          </span>
+        </div>
+        <div className="relative h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+          <motion.div
+            className="h-full rounded-full bg-moss-400/80"
+            initial={false}
+            animate={{ width: `${Math.min(1, weekPct) * 100}%` }}
+          />
+          <div
+            className="absolute top-0 h-full w-0.5 bg-sage-100/50"
+            style={{ left: `${Math.min(1, expectedPct) * 100}%` }}
+            title="Where you should be by tonight"
+          />
+        </div>
+      </div>
+    </Card>
+  )
+}
+
 export function Dashboard(): React.JSX.Element {
-  const { data, toggleRestDay, openCourse } = useStore()
+  const { data, toggleRestDay, openCourse, setFocusOpen } = useStore()
   const p = useProjection()
+  const h = useHours()
   const alerts = useAlerts()
   const now = useToday()
+  const quote = dailyLine(now, {
+    earnedCus: data.settings.cusBefore + p.earnedCus,
+    totalCus: data.settings.totalCus,
+    coursesLeft: data.courses.filter((c) => c.phase !== 'passed').length,
+    streak: h.streak
+  })
   const todayIso = toISODate(now)
   const isRest = data.settings.restDays.includes(todayIso)
   const active = activeCourse(data.courses)
@@ -121,17 +229,28 @@ export function Dashboard(): React.JSX.Element {
 
   return (
     <div className="mx-auto max-w-[1180px] px-10 pt-12 pb-16">
-      <motion.header {...fade(0)} className="mb-8 flex items-end justify-between">
-        <div>
-          <div className="text-sm text-fog">{format(new Date(), 'EEEE, MMMM d')}</div>
+      <motion.header {...fade(0)} className="mb-8 flex items-end justify-between gap-6">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-sm text-fog">
+            <Owl size={15} className="text-owl" />
+            {format(new Date(), 'EEEE, MMMM d')} · Term {termNumber(now)}, week {termWeek(now)}
+          </div>
           <h1 className="mt-1 font-display text-4xl font-light text-sage-100">
             {greeting(new Date())}.
           </h1>
+          <div className="mt-2 max-w-xl text-sm text-mist italic">
+            “{quote.text}” <span className="not-italic text-fog">· {quote.author}</span>
+          </div>
         </div>
-        <Button variant={isRest ? 'primary' : 'soft'} onClick={() => toggleRestDay(todayIso)}>
-          {isRest ? <Moon size={15} /> : <Sun size={15} />}
-          {isRest ? 'Resting today' : 'Mark today as rest'}
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button variant={isRest ? 'primary' : 'ghost'} onClick={() => toggleRestDay(todayIso)}>
+            {isRest ? <Moon size={15} /> : <Sun size={15} />}
+            {isRest ? 'Resting today' : 'Rest day'}
+          </Button>
+          <Button variant="primary" onClick={() => setFocusOpen(true)}>
+            <Leaf size={15} /> Focus
+          </Button>
+        </div>
       </motion.header>
 
       <div className="grid grid-cols-[1.35fr_1fr] gap-6">
@@ -188,6 +307,10 @@ export function Dashboard(): React.JSX.Element {
         </div>
 
         <div className="flex flex-col gap-6">
+          <motion.div {...fade(1)}>
+            <TodayCard />
+          </motion.div>
+
           {alerts.length > 0 && (
             <motion.div {...fade(1)}>
               <AlertsStrip alerts={alerts} />

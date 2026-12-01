@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Download, FolderOpen } from 'lucide-react'
+import { Download, FolderOpen, RefreshCw } from 'lucide-react'
 import { useStore } from '../store'
 import { useProjection } from '../hooks'
 import { seedData } from '../lib/seed'
+import { fetchPlaylist, playlistId } from '../lib/youtube'
+import { cx } from '../lib/cx'
 import { Button, Card, Label } from '../components/ui'
 
 function Slider({
@@ -38,6 +40,140 @@ function Slider({
         className="w-full accent-[var(--color-moss-400)]"
       />
     </div>
+  )
+}
+
+function Toggle({
+  label,
+  hint,
+  value,
+  onChange
+}: {
+  label: string
+  hint: string
+  value: boolean
+  onChange: (v: boolean) => void
+}): React.JSX.Element {
+  return (
+    <button
+      onClick={() => onChange(!value)}
+      className="flex w-full cursor-pointer items-center justify-between text-left"
+    >
+      <div>
+        <div className="text-sm text-sage-200">{label}</div>
+        <div className="text-xs text-fog">{hint}</div>
+      </div>
+      <div
+        className={cx(
+          'relative h-6 w-11 rounded-full transition-colors',
+          value ? 'bg-moss-400/80' : 'bg-white/10'
+        )}
+      >
+        <div
+          className={cx(
+            'absolute top-0.5 h-5 w-5 rounded-full bg-sage-100 shadow transition-all duration-300',
+            value ? 'left-[22px]' : 'left-0.5'
+          )}
+        />
+      </div>
+    </button>
+  )
+}
+
+function YouTubeSettings(): React.JSX.Element {
+  const { data, updateYouTube } = useStore()
+  const yt = data.youtube
+  const [status, setStatus] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const list = playlistId(yt.playlistUrl)
+  const remaining = data.courses.filter((c) => c.phase !== 'passed')
+
+  const refresh = async (): Promise<void> => {
+    if (!list || !yt.apiKey) return
+    setLoading(true)
+    setStatus(null)
+    try {
+      const videos = await fetchPlaylist(list, yt.apiKey.trim())
+      updateYouTube({ videos, fetchedAt: new Date().toISOString() })
+      setStatus(`Loaded ${videos.length} videos`)
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : 'Could not load the playlist')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Card className="space-y-4 p-6">
+      <Label>Study playlist</Label>
+      <input
+        value={yt.playlistUrl}
+        onChange={(e) => updateYouTube({ playlistUrl: e.target.value })}
+        placeholder="Paste your unlisted playlist link (youtube.com/playlist?list=…)"
+        className="field w-full text-sm"
+      />
+      <div className={cx('text-xs', list ? 'text-moss-300' : 'text-fog')}>
+        {list
+          ? 'Playlist found. It plays inside Focus mode.'
+          : 'Set the playlist to Unlisted on YouTube, then paste its link.'}
+      </div>
+
+      <div className="border-t border-white/[0.05] pt-4">
+        <div className="text-sm text-sage-200">Video titles and course tags (optional)</div>
+        <div className="mt-1 text-xs leading-relaxed text-fog">
+          A free YouTube Data API key lets Pacer list your videos so you can tag each one to a
+          course. Create one in the Google Cloud console under APIs &amp; Services, with the YouTube
+          Data API v3 enabled.
+        </div>
+        <div className="mt-3 flex gap-2">
+          <input
+            value={yt.apiKey}
+            onChange={(e) => updateYouTube({ apiKey: e.target.value })}
+            placeholder="API key"
+            type="password"
+            className="field flex-1 text-sm"
+          />
+          <Button onClick={refresh} disabled={!list || !yt.apiKey || loading}>
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />{' '}
+            {yt.videos.length ? 'Refresh' : 'Load videos'}
+          </Button>
+        </div>
+        {status && <div className="mt-2 text-xs text-mist">{status}</div>}
+      </div>
+
+      {yt.videos.length > 0 && (
+        <div className="max-h-80 space-y-1 overflow-y-auto pr-1">
+          {yt.videos.map((v) => (
+            <div
+              key={v.id}
+              className="flex items-center gap-3 rounded-xl px-2 py-1.5 hover:bg-white/[0.03]"
+            >
+              {v.thumb && (
+                <img src={v.thumb} alt="" className="h-9 w-16 shrink-0 rounded-md object-cover" />
+              )}
+              <span className="flex-1 truncate text-xs text-sage-200">{v.title}</span>
+              <select
+                value={yt.tags[v.id] ?? ''}
+                onChange={(e) => {
+                  const tags = { ...yt.tags }
+                  if (e.target.value) tags[v.id] = e.target.value
+                  else delete tags[v.id]
+                  updateYouTube({ tags })
+                }}
+                className="field w-24 py-1 text-[11px] [color-scheme:dark]"
+              >
+                <option value="">No tag</option>
+                {remaining.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
   )
 }
 
@@ -81,6 +217,48 @@ export function SettingsView(): React.JSX.Element {
             .
           </div>
         </Card>
+
+        <Card className="space-y-6 p-6">
+          <Label>Focus timer</Label>
+          <Slider
+            label="Focus block"
+            value={s.focusMinutes}
+            min={15}
+            max={90}
+            unit="min"
+            onChange={(v) => updateSettings({ focusMinutes: v })}
+          />
+          <Slider
+            label="Break"
+            value={s.breakMinutes}
+            min={3}
+            max={30}
+            unit="min"
+            onChange={(v) => updateSettings({ breakMinutes: v })}
+          />
+          <div className="text-xs text-fog">
+            Start or pause from anywhere with <span className="text-mist">⌃⌥Space</span>. Time logs
+            to the course in progress.
+          </div>
+        </Card>
+
+        <Card className="space-y-4 p-6">
+          <Label>Mac app</Label>
+          <Toggle
+            label="Open at login"
+            hint="Starts quietly in the menu bar when you log in."
+            value={s.launchAtLogin}
+            onChange={(v) => updateSettings({ launchAtLogin: v })}
+          />
+          <Toggle
+            label="Show in Dock"
+            hint="Turn off to live only in the menu bar."
+            value={s.showInDock}
+            onChange={(v) => updateSettings({ showInDock: v })}
+          />
+        </Card>
+
+        <YouTubeSettings />
 
         <Card className="grid grid-cols-3 gap-4 p-6">
           <div className="col-span-3">
