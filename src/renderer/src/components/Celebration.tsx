@@ -48,12 +48,12 @@ export function Celebration(): React.JSX.Element {
               initial={{ rotate: -8 }}
               animate={{ rotate: [-8, 6, -3, 0] }}
               transition={{ duration: 1.4 }}
-              className="mx-auto mb-5 grid h-20 w-20 place-items-center rounded-3xl bg-owl/15 text-owl"
+              className="mx-auto mb-5 grid h-20 w-20 place-items-center rounded-2xl bg-owl/15 text-owl"
             >
               <Owl size={44} />
             </motion.div>
             <div className="text-xs tracking-[0.3em] text-owl uppercase">Go Night Owls</div>
-            <div className="mt-2 font-display text-5xl font-light text-sage-100">
+            <div className="mt-2 font-display text-5xl font-bold tracking-[-0.03em] text-sage-100">
               {course.code} passed
             </div>
             <div className="mt-3 text-mist">

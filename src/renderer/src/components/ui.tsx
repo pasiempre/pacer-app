@@ -3,7 +3,7 @@ import { Assessment, Phase, PHASE_LABELS, Tier, TIER_LABELS } from '../lib/types
 import { cx } from '../lib/cx'
 
 export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>): React.JSX.Element {
-  return <div className={cx('glass rounded-3xl', className)} {...rest} />
+  return <div className={cx('glass rounded-2xl', className)} {...rest} />
 }
 
 type Variant = 'primary' | 'soft' | 'ghost' | 'danger'
@@ -14,16 +14,15 @@ export function Button({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }): React.JSX.Element {
   const styles: Record<Variant, string> = {
-    primary:
-      'bg-moss-400/90 text-forest-950 hover:bg-moss-300 shadow-[0_8px_24px_-10px_rgba(124,207,159,0.7)] font-medium',
-    soft: 'bg-white/[0.06] text-sage-100 hover:bg-white/[0.1] border border-white/[0.06]',
+    primary: 'bg-white text-black hover:bg-white/85 font-semibold',
+    soft: 'bg-forest-700/70 text-sage-100 hover:bg-forest-700',
     ghost: 'text-mist hover:text-sage-100 hover:bg-white/[0.05]',
     danger: 'bg-clay/15 text-clay hover:bg-clay/25 border border-clay/20'
   }
   return (
     <button
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm transition-all duration-300 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98] cursor-pointer',
+        'inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm transition-all duration-300 disabled:opacity-40 disabled:pointer-events-none active:scale-[0.98] cursor-pointer',
         styles[variant],
         className
       )}
@@ -101,7 +100,7 @@ export function Ring({
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke="rgb(255 255 255 / 0.07)"
+          stroke="rgb(255 255 255 / 0.1)"
           strokeWidth={stroke}
           fill="none"
         />
@@ -109,7 +108,7 @@ export function Ring({
           cx={size / 2}
           cy={size / 2}
           r={r}
-          stroke="var(--color-moss-400)"
+          stroke="var(--color-sage-100)"
           strokeWidth={stroke}
           fill="none"
           strokeLinecap="round"

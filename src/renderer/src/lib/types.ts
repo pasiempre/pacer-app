@@ -31,6 +31,15 @@ export interface StudySession {
   date: string
   minutes: number
   source: 'timer' | 'manual'
+  /** When the session started (ISO datetime); older sessions don't have it. */
+  startedAt?: string
+  kind?: 'focus' | 'review'
+}
+
+export interface ProjectionSnapshot {
+  date: string
+  finish: string
+  track: string
 }
 
 export interface YouTubeVideo {
@@ -79,7 +88,11 @@ export interface Settings {
   showInDock: boolean
   ambientVolume: number
   ambientSound: AmbientSound
+  chronotype: Chronotype
+  icloudBackup: boolean
 }
+
+export type Chronotype = 'lark' | 'bear' | 'owl'
 
 export type AmbientSound = 'off' | 'forest' | 'rain' | 'drone'
 
@@ -99,6 +112,8 @@ export interface AppData {
   sessions: StudySession[]
   youtube: YouTubeSettings
   dismissed: Record<string, string>
+  /** One projected-graduation snapshot per day, for weekly insights. */
+  history: ProjectionSnapshot[]
 }
 
 export const WORKING_PHASES: Phase[] = ['studying', 'test_prep', 'ready']

@@ -5,6 +5,8 @@ import { useProjection } from '../hooks'
 import { seedData } from '../lib/seed'
 import { fetchPlaylist, playlistId } from '../lib/youtube'
 import { cx } from '../lib/cx'
+import { CHRONOTYPE_LABELS } from '../lib/energy'
+import { Chronotype } from '../lib/types'
 import { Button, Card, Label } from '../components/ui'
 
 function Slider({
@@ -26,7 +28,7 @@ function Slider({
     <div>
       <div className="mb-2 flex items-baseline justify-between">
         <span className="text-sm text-sage-200">{label}</span>
-        <span className="font-display text-xl font-light text-sage-100">
+        <span className="font-display text-xl font-bold tracking-[-0.03em] text-sage-100">
           {value}
           <span className="ml-1 text-xs text-fog">{unit}</span>
         </span>
@@ -66,7 +68,7 @@ function Toggle({
       <div
         className={cx(
           'relative h-6 w-11 rounded-full transition-colors',
-          value ? 'bg-moss-400/80' : 'bg-white/10'
+          value ? 'bg-sage-100/90' : 'bg-white/10'
         )}
       >
         <div
@@ -185,7 +187,9 @@ export function SettingsView(): React.JSX.Element {
 
   return (
     <div className="mx-auto max-w-[760px] px-10 pt-12 pb-16">
-      <h1 className="mb-8 font-display text-4xl font-light text-sage-100">Settings</h1>
+      <h1 className="mb-8 font-display text-4xl font-bold tracking-[-0.03em] text-sage-100">
+        Settings
+      </h1>
 
       <div className="flex flex-col gap-6">
         <Card className="space-y-6 p-6">
@@ -240,6 +244,28 @@ export function SettingsView(): React.JSX.Element {
             Start or pause from anywhere with <span className="text-mist">⌃⌥Space</span>. Time logs
             to the course in progress.
           </div>
+          <div>
+            <div className="mb-2 text-sm text-sage-200">Your energy rhythm</div>
+            <div className="flex gap-1 rounded-full border border-white/10 p-1">
+              {(Object.keys(CHRONOTYPE_LABELS) as Chronotype[]).map((c) => (
+                <button
+                  key={c}
+                  onClick={() => updateSettings({ chronotype: c })}
+                  className={cx(
+                    'flex-1 cursor-pointer rounded-full py-1.5 text-[13px] transition-colors',
+                    s.chronotype === c
+                      ? 'bg-white font-semibold text-black'
+                      : 'text-mist hover:text-sage-100'
+                  )}
+                >
+                  {CHRONOTYPE_LABELS[c]}
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 text-xs text-fog">
+              Shifts the daily energy curve that suggests Focus, Review or Recharge.
+            </div>
+          </div>
         </Card>
 
         <Card className="space-y-4 p-6">
@@ -255,6 +281,12 @@ export function SettingsView(): React.JSX.Element {
             hint="Turn off to live only in the menu bar."
             value={s.showInDock}
             onChange={(v) => updateSettings({ showInDock: v })}
+          />
+          <Toggle
+            label="Back up to iCloud Drive"
+            hint="Copies your data to iCloud Drive › WGU Pacer at most once an hour."
+            value={s.icloudBackup}
+            onChange={(v) => updateSettings({ icloudBackup: v })}
           />
         </Card>
 

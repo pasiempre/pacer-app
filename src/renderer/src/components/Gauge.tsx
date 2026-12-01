@@ -6,7 +6,7 @@ const W = 340
 const CX = W / 2
 const CY = 178
 const R = 140
-const STROKE = 14
+const STROKE = 3
 const GAP = 0.018
 
 function arcPath(from: number, to: number, r = R): string {
@@ -27,16 +27,6 @@ export function Gauge({ projection }: { projection: Projection }): React.JSX.Ele
   return (
     <div className="relative mx-auto" style={{ width: W }}>
       <svg width={W} height={CY + 18} className="overflow-visible">
-        <defs>
-          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur stdDeviation="6" result="b" />
-            <feMerge>
-              <feMergeNode in="b" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
         {zones.map((z, i) => {
           const from = i * 0.25 + (i === 0 ? 0 : GAP / 2)
           const to = (i + 1) * 0.25 - (i === 3 ? 0 : GAP / 2)
@@ -45,8 +35,8 @@ export function Gauge({ projection }: { projection: Projection }): React.JSX.Ele
             <path
               key={z.id}
               d={arcPath(from, to)}
-              stroke={z.color}
-              strokeOpacity={isCurrent ? 0.9 : 0.16}
+              stroke={isCurrent ? z.color : '#ffffff'}
+              strokeOpacity={isCurrent ? 1 : 0.14}
               strokeWidth={STROKE}
               strokeLinecap="round"
               fill="none"
@@ -81,21 +71,13 @@ export function Gauge({ projection }: { projection: Projection }): React.JSX.Ele
           <circle
             cx={CX}
             cy={CY - R}
-            r={13}
+            r={14}
             fill={color}
-            fillOpacity={0.18}
+            fillOpacity={0.16}
             className="animate-breathe"
             style={{ transformOrigin: `${CX}px ${CY - R}px`, transformBox: 'view-box' }}
           />
-          <circle
-            cx={CX}
-            cy={CY - R}
-            r={6}
-            fill="#e6f2ea"
-            stroke={color}
-            strokeWidth={3}
-            filter="url(#glow)"
-          />
+          <circle cx={CX} cy={CY - R} r={5} fill="#ffffff" />
         </motion.g>
       </svg>
 
@@ -106,7 +88,7 @@ export function Gauge({ projection }: { projection: Projection }): React.JSX.Ele
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8 }}
-          className="mt-1 font-display text-[34px] font-light leading-tight text-sage-100"
+          className="mt-1 font-display text-[34px] font-bold tracking-[-0.03em] leading-tight text-sage-100"
         >
           {fmtLong(projection.finish)}
         </motion.div>

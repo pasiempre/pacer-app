@@ -1,8 +1,17 @@
 import { differenceInCalendarDays, format } from 'date-fns'
 import { motion } from 'motion/react'
-import { ArrowUpRight, Leaf, Moon, Pause, Play, Plus, Sun } from 'lucide-react'
+import { ArrowUpRight, Moon, Pause, Play, Plus, Sun } from 'lucide-react'
 import { useStore } from '../store'
-import { fmtClock, useAlerts, useHours, useProjection, useTimerRemaining, useToday } from '../hooks'
+import {
+  fmtClock,
+  useAlerts,
+  useEnergyPhase,
+  useHours,
+  useProjection,
+  useTimerRemaining,
+  useToday
+} from '../hooks'
+import { EnergyGuide } from '../components/EnergyGuide'
 import { activeCourse, nextCourse, Projection } from '../lib/pace'
 import { currentTermEnd, daysUntil, fmtLong, fmtShort, fromISO, toISODate } from '../lib/dates'
 import { Course } from '../lib/types'
@@ -43,7 +52,9 @@ function ActiveCard({ course, p }: { course: Course; p: Projection }): React.JSX
         <div className="min-w-0">
           <Label>In progress</Label>
           <div className="text-xs tracking-widest text-moss-300">{course.code}</div>
-          <h3 className="mt-0.5 font-display text-2xl font-light text-sage-100">{course.name}</h3>
+          <h3 className="mt-0.5 font-display text-2xl font-bold tracking-[-0.03em] text-sage-100">
+            {course.name}
+          </h3>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <TierPill tier={course.tier} />
             <AssessmentPill a={course.assessment} />
@@ -69,7 +80,7 @@ function ActiveCard({ course, p }: { course: Course; p: Projection }): React.JSX
           <motion.div
             className={cx(
               'h-full rounded-full',
-              overBudget ? 'bg-clay/80' : used > 0.8 ? 'bg-honey/80' : 'bg-moss-400/80'
+              overBudget ? 'bg-clay/80' : used > 0.8 ? 'bg-honey/80' : 'bg-sage-100/90'
             )}
             initial={{ width: 0 }}
             animate={{ width: `${Math.min(1, used) * 100}%` }}
@@ -103,7 +114,9 @@ function Stat({
   return (
     <div>
       <div className="text-[11px] tracking-[0.14em] text-fog uppercase">{label}</div>
-      <div className="mt-1 font-display text-2xl font-light text-sage-100">{value}</div>
+      <div className="mt-1 font-display text-2xl font-bold tracking-[-0.03em] text-sage-100">
+        {value}
+      </div>
       {sub && <div className="mt-0.5 text-[11px] text-fog">{sub}</div>}
     </div>
   )
@@ -192,7 +205,7 @@ function TodayCard(): React.JSX.Element {
         </div>
         <div className="relative h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
           <motion.div
-            className="h-full rounded-full bg-moss-400/80"
+            className="h-full rounded-full bg-sage-100/90"
             initial={false}
             animate={{ width: `${Math.min(1, weekPct) * 100}%` }}
           />
@@ -226,6 +239,8 @@ export function Dashboard(): React.JSX.Element {
   const grading = data.courses.filter((c) => c.phase === 'submitted')
   const upcoming = data.courses.filter((c) => c.phase === 'not_started').slice(0, 5)
   const termEnd = currentTermEnd(now)
+  const { phase } = useEnergyPhase()
+  const autoLabel = { focus: 'Focus', review: 'Review', recharge: 'Recharge' }[phase.mode]
 
   return (
     <div className="mx-auto max-w-[1180px] px-10 pt-12 pb-16">
@@ -235,7 +250,7 @@ export function Dashboard(): React.JSX.Element {
             <Owl size={15} className="text-owl" />
             {format(new Date(), 'EEEE, MMMM d')} · Term {termNumber(now)}, week {termWeek(now)}
           </div>
-          <h1 className="mt-1 font-display text-4xl font-light text-sage-100">
+          <h1 className="mt-1 font-display text-4xl font-bold tracking-[-0.03em] text-sage-100">
             {greeting(new Date())}.
           </h1>
           <div className="mt-2 max-w-xl text-sm text-mist italic">
@@ -243,12 +258,16 @@ export function Dashboard(): React.JSX.Element {
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button variant={isRest ? 'primary' : 'ghost'} onClick={() => toggleRestDay(todayIso)}>
+          <Button variant={isRest ? 'soft' : 'ghost'} onClick={() => toggleRestDay(todayIso)}>
             {isRest ? <Moon size={15} /> : <Sun size={15} />}
             {isRest ? 'Resting today' : 'Rest day'}
           </Button>
-          <Button variant="primary" onClick={() => setFocusOpen(true)}>
-            <Leaf size={15} /> Focus
+          <Button
+            variant="primary"
+            onClick={() => setFocusOpen(true, phase.mode)}
+            title={`Suggested for the ${phase.name.toLowerCase()}`}
+          >
+            <Play size={14} /> {autoLabel}
           </Button>
         </div>
       </motion.header>
@@ -257,10 +276,6 @@ export function Dashboard(): React.JSX.Element {
         <div className="flex flex-col gap-6">
           <motion.div {...fade(1)}>
             <Card className="relative overflow-hidden px-6 pt-8 pb-6">
-              <div
-                className="pointer-events-none absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full blur-3xl animate-breathe"
-                style={{ background: p.track.color, opacity: 0.12 }}
-              />
               <Gauge projection={p} />
               <div className="mt-4 text-center text-sm text-mist">
                 {p.nextTrack ? (
@@ -290,7 +305,7 @@ export function Dashboard(): React.JSX.Element {
             ) : (
               <Card className="p-6">
                 <Label>In progress</Label>
-                <div className="font-display text-xl font-light text-sage-200">
+                <div className="font-display text-xl font-bold tracking-[-0.03em] text-sage-200">
                   {grading.length
                     ? `Waiting on ${grading.map((g) => g.code).join(', ')} to be graded`
                     : 'Nothing in progress'}
@@ -308,6 +323,10 @@ export function Dashboard(): React.JSX.Element {
 
         <div className="flex flex-col gap-6">
           <motion.div {...fade(1)}>
+            <EnergyGuide />
+          </motion.div>
+
+          <motion.div {...fade(2)}>
             <TodayCard />
           </motion.div>
 

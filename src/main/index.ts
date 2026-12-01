@@ -10,7 +10,8 @@ import {
   session
 } from 'electron'
 import { join } from 'path'
-import { mkdir, readFile, readdir, rename, unlink, writeFile, copyFile } from 'fs/promises'
+import { mkdir, readFile, readdir, rename, unlink, writeFile, copyFile, stat } from 'fs/promises'
+import { homedir } from 'os'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { setupTray } from './tray'
@@ -23,6 +24,23 @@ const backupDir = (): string => join(dataDir(), 'backups')
 const BACKUPS_TO_KEEP = 14
 
 let saveChain: Promise<void> = Promise.resolve()
+let icloudBackup = false
+let lastIcloudCopy = 0
+const ICLOUD_ROOT = join(homedir(), 'Library/Mobile Documents/com~apple~CloudDocs')
+
+/** Mirrors the data file to iCloud Drive at most once an hour, so a lost Mac doesn't lose progress. */
+async function copyToIcloud(): Promise<void> {
+  if (!icloudBackup || Date.now() - lastIcloudCopy < 60 * 60_000) return
+  try {
+    await stat(ICLOUD_ROOT)
+    const dir = join(ICLOUD_ROOT, 'WGU Pacer')
+    await mkdir(dir, { recursive: true })
+    await copyFile(dataPath(), join(dir, 'pacer-data.json'))
+    lastIcloudCopy = Date.now()
+  } catch {
+    // iCloud Drive is off on this Mac.
+  }
+}
 
 async function dailyBackup(): Promise<void> {
   try {
@@ -55,6 +73,7 @@ function registerIpc(): void {
       const tmp = dataPath() + '.tmp'
       await writeFile(tmp, JSON.stringify(data, null, 2), 'utf8')
       await rename(tmp, dataPath())
+      await copyToIcloud()
     })
     return saveChain
   })
@@ -107,9 +126,7 @@ function createWindow(): void {
     title: 'WGU Pacer',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 18, y: 18 },
-    vibrancy: 'under-window',
-    visualEffectState: 'active',
-    backgroundColor: '#00000000',
+    backgroundColor: '#000000',
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -155,13 +172,18 @@ function allowYouTubeEmbeds(): void {
 }
 
 function registerAppPrefs(): void {
-  ipcMain.on('app:prefs', (_e, prefs: { launchAtLogin: boolean; showInDock: boolean }) => {
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: prefs.launchAtLogin })
-    if (process.platform === 'darwin') {
-      if (prefs.showInDock) app.dock?.show()
-      else app.dock?.hide()
+  ipcMain.on(
+    'app:prefs',
+    (_e, prefs: { launchAtLogin: boolean; showInDock: boolean; icloudBackup: boolean }) => {
+      if (prefs.icloudBackup && !icloudBackup) lastIcloudCopy = 0
+      icloudBackup = prefs.icloudBackup
+      if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: prefs.launchAtLogin })
+      if (process.platform === 'darwin') {
+        if (prefs.showInDock) app.dock?.show()
+        else app.dock?.hide()
+      }
     }
-  })
+  )
 }
 
 if (!app.requestSingleInstanceLock()) {

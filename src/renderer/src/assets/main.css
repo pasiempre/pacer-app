@@ -1,21 +1,21 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/fraunces';
 
 @theme {
-  --font-display: 'Fraunces Variable', ui-serif, Georgia, serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', system-ui, sans-serif;
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
 
-  --color-forest-950: #06100b;
-  --color-forest-900: #0a1711;
-  --color-forest-800: #10221a;
-  --color-forest-700: #173126;
+  /* Endel-style monochrome: black field, white type, gray only for hierarchy. */
+  --color-forest-950: #000000;
+  --color-forest-900: #0a0a0a;
+  --color-forest-800: #141414;
+  --color-forest-700: #262626;
   --color-moss-500: #5fb88a;
   --color-moss-400: #7ccf9f;
   --color-moss-300: #a6e3bf;
-  --color-sage-200: #cfe5d6;
-  --color-sage-100: #e6f2ea;
-  --color-mist: #9db8a7;
-  --color-fog: #6f8b7a;
+  --color-sage-200: #d6d6d6;
+  --color-sage-100: #ffffff;
+  --color-mist: #9b9b9b;
+  --color-fog: #666666;
   --color-honey: #d9b26a;
   --color-clay: #d48a7f;
   --color-owl: #7fa8e6;
@@ -53,7 +53,7 @@ body,
 }
 
 body {
-  background: transparent;
+  background: #000;
   color: var(--color-sage-100);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -75,17 +75,17 @@ textarea,
 }
 
 .glass {
-  background: linear-gradient(160deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.02));
-  border: 1px solid rgb(190 230 205 / 0.09);
-  box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.04) inset,
-    0 20px 40px -24px rgb(0 0 0 / 0.6);
-  backdrop-filter: blur(18px);
+  background: linear-gradient(180deg, #121212, #0a0a0a);
+  border: 1px solid rgb(255 255 255 / 0.07);
+}
+
+.hairline {
+  border-color: rgb(255 255 255 / 0.08);
 }
 
 .field {
-  background: rgb(0 0 0 / 0.22);
-  border: 1px solid rgb(190 230 205 / 0.1);
+  background: #0a0a0a;
+  border: 1px solid rgb(255 255 255 / 0.1);
   border-radius: 0.75rem;
   padding: 0.5rem 0.75rem;
   color: var(--color-sage-100);
@@ -95,8 +95,8 @@ textarea,
     box-shadow 0.3s;
 }
 .field:focus {
-  border-color: rgb(124 207 159 / 0.45);
-  box-shadow: 0 0 0 4px rgb(124 207 159 / 0.08);
+  border-color: rgb(255 255 255 / 0.4);
+  box-shadow: 0 0 0 4px rgb(255 255 255 / 0.05);
 }
 .field::placeholder {
   color: var(--color-fog);
@@ -106,14 +106,14 @@ textarea,
   width: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgb(190 230 205 / 0.1);
+  background: rgb(255 255 255 / 0.12);
   border-radius: 999px;
   border: 3px solid transparent;
   background-clip: padding-box;
 }
 
 ::selection {
-  background: rgb(124 207 159 / 0.3);
+  background: rgb(255 255 255 / 0.25);
 }
 
 @media (prefers-reduced-motion: reduce) {

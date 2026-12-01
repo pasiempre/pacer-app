@@ -1,4 +1,4 @@
-import { CalendarDays, LayoutDashboard, Library, Settings2, Sprout } from 'lucide-react'
+import { Activity, CalendarDays, LayoutDashboard, Library, Play, Settings2 } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useStore, View } from '../store'
 import { useProjection } from '../hooks'
@@ -9,6 +9,7 @@ const NAV: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Today', icon: LayoutDashboard },
   { id: 'courses', label: 'Courses', icon: Library },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'insights', label: 'Insights', icon: Activity },
   { id: 'settings', label: 'Settings', icon: Settings2 }
 ]
 
@@ -19,22 +20,26 @@ export function Sidebar(): React.JSX.Element {
   const pct = total / data.settings.totalCus
 
   return (
-    <aside className="drag flex w-[220px] shrink-0 flex-col border-r border-white/[0.05] bg-forest-950/40 px-4 pt-14 pb-5">
+    <aside className="drag flex w-[220px] shrink-0 flex-col border-r border-white/[0.07] bg-black px-4 pt-14 pb-5">
       <div className="no-drag mb-8 flex items-center gap-2.5 px-2">
         <div className="grid h-9 w-9 place-items-center rounded-xl bg-owl/15">
           <Owl size={20} className="text-owl" />
         </div>
         <div>
-          <div className="font-display text-lg leading-none text-sage-100">Pacer</div>
-          <div className="mt-1 text-[10px] tracking-[0.18em] text-fog">WGU · DATA ANALYTICS</div>
+          <div className="font-display text-lg leading-none font-bold tracking-[-0.03em] text-sage-100">
+            Pacer
+          </div>
+          <div className="mt-1 text-[10px] tracking-[0.08em] whitespace-nowrap text-fog">
+            WGU · DATA ANALYTICS
+          </div>
         </div>
       </div>
 
       <button
         onClick={() => setFocusOpen(true)}
-        className="no-drag mb-5 flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-moss-400/15 px-3 py-2.5 text-sm text-moss-300 transition-colors hover:bg-moss-400/25"
+        className="no-drag mb-5 flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-3 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85"
       >
-        <Sprout size={16} /> Enter focus
+        <Play size={14} /> Enter focus
       </button>
 
       <nav className="no-drag flex flex-col gap-1">
@@ -67,9 +72,9 @@ export function Sidebar(): React.JSX.Element {
             {total}/{data.settings.totalCus} CU
           </span>
         </div>
-        <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+        <div className="h-1 overflow-hidden rounded-full bg-white/[0.1]">
           <motion.div
-            className="h-full rounded-full bg-gradient-to-r from-moss-500 to-moss-300"
+            className="h-full rounded-full bg-white"
             initial={false}
             animate={{ width: `${pct * 100}%` }}
             transition={{ duration: 1.2, ease: [0.2, 0.8, 0.2, 1] }}

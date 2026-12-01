@@ -115,11 +115,14 @@ export function seedData(): AppData {
       launchAtLogin: true,
       showInDock: true,
       ambientVolume: 0.4,
-      ambientSound: 'forest'
+      ambientSound: 'forest',
+      chronotype: 'bear',
+      icloudBackup: false
     },
     sessions: [],
     youtube: { playlistUrl: '', apiKey: '', videos: [], tags: {} },
-    dismissed: {}
+    dismissed: {},
+    history: []
   }
 }
 
@@ -133,6 +136,7 @@ export function migrate(saved: AppData): AppData {
     settings: { ...defaults.settings, ...saved.settings },
     youtube: { ...defaults.youtube, ...saved.youtube },
     sessions: saved.sessions ?? [],
+    history: saved.history ?? [],
     courses: saved.courses.map((c) => {
       const seed = seedByCode.get(c.code)
       return {

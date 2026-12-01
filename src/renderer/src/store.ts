@@ -7,6 +7,7 @@ import {
   Phase,
   Section,
   Settings,
+  ProjectionSnapshot,
   StudySession,
   TIER_HOURS,
   Tier,
@@ -15,8 +16,9 @@ import {
 import { migrate, seedData } from './lib/seed'
 import { fromISO, toISODate, todayISO } from './lib/dates'
 import { activeCourse } from './lib/pace'
+import { FocusKind } from './lib/energy'
 
-export type View = 'dashboard' | 'courses' | 'calendar' | 'settings'
+export type View = 'dashboard' | 'courses' | 'calendar' | 'insights' | 'settings'
 export type ChecklistKind = 'sections' | 'rubric'
 
 export type TimerMode = 'focus' | 'break'
@@ -40,11 +42,14 @@ interface State {
   view: View
   openCode: string | null
   focusOpen: boolean
+  focusKind: FocusKind
   timer: TimerState
   load: () => Promise<void>
   setView: (v: View) => void
   openCourse: (code: string | null) => void
-  setFocusOpen: (open: boolean) => void
+  setFocusOpen: (open: boolean, kind?: FocusKind) => void
+  setFocusKind: (kind: FocusKind) => void
+  recordProjection: (snap: ProjectionSnapshot) => void
   updateCourse: (code: string, patch: Partial<Course>) => void
   setPhase: (code: string, phase: Phase) => void
   startCourse: (code: string) => void
@@ -69,7 +74,8 @@ interface State {
     code: string | null,
     minutes: number,
     source: StudySession['source'],
-    date?: string
+    date?: string,
+    kind?: StudySession['kind']
   ) => void
   removeSession: (id: string) => void
   startTimer: (mode?: TimerMode) => void
@@ -117,7 +123,13 @@ export const useStore = create<State>((set, get) => {
     if (t.mode !== 'focus') return
     const minutes = Math.floor((elapsedMs - t.loggedMs) / 60_000)
     if (minutes >= 1) {
-      get().logMinutes(t.code, minutes, 'timer')
+      get().logMinutes(
+        t.code,
+        minutes,
+        'timer',
+        undefined,
+        get().focusKind === 'review' ? 'review' : 'focus'
+      )
       set((s) => ({ timer: { ...s.timer, loggedMs: s.timer.loggedMs + minutes * 60_000 } }))
     }
   }
@@ -128,6 +140,7 @@ export const useStore = create<State>((set, get) => {
     view: 'dashboard',
     openCode: null,
     focusOpen: false,
+    focusKind: 'focus',
     timer: idleTimer(50),
 
     load: async () => {
@@ -138,7 +151,18 @@ export const useStore = create<State>((set, get) => {
 
     setView: (view) => set({ view, openCode: null }),
     openCourse: (openCode) => set({ openCode }),
-    setFocusOpen: (focusOpen) => set({ focusOpen, openCode: null }),
+    setFocusOpen: (focusOpen, kind) =>
+      set((s) => ({ focusOpen, openCode: null, focusKind: kind ?? s.focusKind })),
+
+    setFocusKind: (focusKind) => set({ focusKind }),
+
+    recordProjection: (snap) =>
+      set((s) => ({
+        data: {
+          ...s.data,
+          history: [...s.data.history.filter((h) => h.date !== snap.date), snap].slice(-400)
+        }
+      })),
 
     updateCourse: (code, patch) => mapCourse(code, (c) => ({ ...c, ...patch })),
 
@@ -256,13 +280,21 @@ export const useStore = create<State>((set, get) => {
 
     markMentorAsked: (code) => get().updateCourse(code, { mentorAsked: true }),
 
-    logMinutes: (code, minutes, source, date) =>
+    logMinutes: (code, minutes, source, date, kind = 'focus') =>
       set((s) => ({
         data: {
           ...s.data,
           sessions: [
             ...s.data.sessions,
-            { id: uid(), code, date: date ?? todayISO(), minutes, source }
+            {
+              id: uid(),
+              code,
+              date: date ?? todayISO(),
+              minutes,
+              source,
+              kind,
+              startedAt: date ? undefined : new Date(Date.now() - minutes * 60_000).toISOString()
+            }
           ]
         }
       })),
@@ -302,7 +334,7 @@ export const useStore = create<State>((set, get) => {
       const t = get().timer
       if (t.status === 'running') get().pauseTimer()
       else if (t.status === 'paused') get().resumeTimer()
-      else get().startTimer(t.mode)
+      else get().startTimer(get().focusKind === 'recharge' ? 'break' : 'focus')
     },
 
     stopTimer: () => {
@@ -325,7 +357,10 @@ export const useStore = create<State>((set, get) => {
         get().startTimer('break')
       } else {
         window.api.notify('Break is over', 'Ready for the next focus block?')
-        set({ timer: { ...idleTimer(get().data.settings.focusMinutes), code: t.code } })
+        set((s) => ({
+          timer: { ...idleTimer(s.data.settings.focusMinutes), code: t.code },
+          focusKind: s.focusKind === 'recharge' ? 'focus' : s.focusKind
+        }))
       }
     }
   }

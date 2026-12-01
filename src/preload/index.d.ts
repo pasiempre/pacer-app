@@ -16,7 +16,11 @@ interface PacerApi {
   openExternal: (url: string) => Promise<void>
   copyText: (text: string) => Promise<void>
   updateTray: (payload: TrayPayload) => void
-  setAppPrefs: (prefs: { launchAtLogin: boolean; showInDock: boolean }) => void
+  setAppPrefs: (prefs: {
+    launchAtLogin: boolean
+    showInDock: boolean
+    icloudBackup: boolean
+  }) => void
   onTrayAction: (cb: (action: string) => void) => () => void
 }
 

@@ -1,5 +1,14 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { AlertTriangle, ArrowRight, BellRing, ExternalLink, Leaf, X } from 'lucide-react'
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  BellRing,
+  ExternalLink,
+  Leaf,
+  Play,
+  X
+} from 'lucide-react'
 import { useStore } from '../store'
 import { AlertTone, PacerAlert } from '../lib/alerts'
 import { Button } from './ui'
@@ -7,21 +16,22 @@ import { cx } from '../lib/cx'
 
 const TONE: Record<AlertTone, { ring: string; icon: React.JSX.Element }> = {
   calm: {
-    ring: 'border-moss-400/25 bg-moss-400/[0.06]',
+    ring: 'border-white/10 bg-white/[0.03]',
     icon: <Leaf size={16} className="text-moss-300" />
   },
   nudge: {
-    ring: 'border-honey/25 bg-honey/[0.06]',
+    ring: 'border-honey/25 bg-honey/[0.04]',
     icon: <BellRing size={16} className="text-honey" />
   },
   urgent: {
-    ring: 'border-clay/30 bg-clay/[0.07]',
+    ring: 'border-clay/30 bg-clay/[0.05]',
     icon: <AlertTriangle size={16} className="text-clay" />
   }
 }
 
 export function AlertsStrip({ alerts }: { alerts: PacerAlert[] }): React.JSX.Element | null {
-  const { dismiss, startCourse, openCourse, data, markMentorAsked, setFocusOpen } = useStore()
+  const { dismiss, startCourse, openCourse, data, markMentorAsked, setFocusOpen, setView } =
+    useStore()
 
   const close = (a: PacerAlert): void => {
     if (a.key.startsWith('pa-submitted:')) markMentorAsked(a.key.split(':')[1])
@@ -83,7 +93,18 @@ export function AlertsStrip({ alerts }: { alerts: PacerAlert[] }): React.JSX.Ele
                           onClick={() => setFocusOpen(true)}
                           className="py-1.5 text-xs"
                         >
-                          <Leaf size={13} /> Start a focus block
+                          <Play size={13} /> Start a focus block
+                        </Button>
+                      )
+                    if (act.kind === 'open-insights')
+                      return (
+                        <Button
+                          key="insights"
+                          variant="primary"
+                          onClick={() => setView('insights')}
+                          className="py-1.5 text-xs"
+                        >
+                          <Activity size={13} /> Open insights
                         </Button>
                       )
                     return (

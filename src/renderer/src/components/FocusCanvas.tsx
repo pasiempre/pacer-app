@@ -1,15 +1,48 @@
 import { useEffect, useRef } from 'react'
-import { paletteFor } from '../lib/palettes'
+import { BREATH_SECONDS, boxBreath, FocusKind } from '../lib/energy'
 
-const BREATH_SECONDS = 11
+interface Style {
+  lines: number
+  amplitude: number
+  speed: number
+  dots: number
+  rings: number
+  accent: string
+}
 
-/** Slow, soft color fields that drift and breathe, in the spirit of Endel's visuals. */
-export function FocusCanvas({ active }: { active: boolean }): React.JSX.Element {
+const STYLES: Record<FocusKind, Style> = {
+  focus: { lines: 26, amplitude: 0.05, speed: 1, dots: 150, rings: 5, accent: '124,207,159' },
+  review: { lines: 14, amplitude: 0.035, speed: 0.6, dots: 90, rings: 4, accent: '166,227,191' },
+  recharge: { lines: 0, amplitude: 0, speed: 0.4, dots: 60, rings: 7, accent: '127,168,230' }
+}
+
+interface Dot {
+  x: number
+  y: number
+  v: number
+  phase: number
+  size: number
+  tinted: boolean
+}
+
+/**
+ * Thin white lines and drifting points of light on black. Dots rise while energy is rising
+ * and settle while it falls, so the direction of flow reads at a glance.
+ */
+export function FocusCanvas({
+  active,
+  kind,
+  rising
+}: {
+  active: boolean
+  kind: FocusKind
+  rising: boolean
+}): React.JSX.Element {
   const ref = useRef<HTMLCanvasElement>(null)
-  const activeRef = useRef(active)
+  const live = useRef({ active, kind, rising })
   useEffect(() => {
-    activeRef.current = active
-  }, [active])
+    live.current = { active, kind, rising }
+  }, [active, kind, rising])
 
   useEffect(() => {
     const canvas = ref.current!
@@ -18,10 +51,25 @@ export function FocusCanvas({ active }: { active: boolean }): React.JSX.Element 
     let t = 0
     let last = performance.now()
     let lastDraw = 0
+    let dots: Dot[] = []
+    let blend = { speed: 1, amplitude: 0.05, lineAlpha: 1 }
+
+    const seedDots = (w: number, h: number): void => {
+      dots = Array.from({ length: 160 }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        v: 0.2 + Math.random() * 0.8,
+        phase: Math.random() * Math.PI * 2,
+        size: Math.random() < 0.08 ? 1.6 : 0.9,
+        tinted: Math.random() < 0.18
+      }))
+    }
 
     const resize = (): void => {
-      canvas.width = Math.floor(window.innerWidth / 2)
-      canvas.height = Math.floor(window.innerHeight / 2)
+      const dpr = Math.min(2, window.devicePixelRatio || 1)
+      canvas.width = Math.floor(window.innerWidth * dpr)
+      canvas.height = Math.floor(window.innerHeight * dpr)
+      seedDots(canvas.width, canvas.height)
     }
     resize()
     window.addEventListener('resize', resize)
@@ -30,38 +78,93 @@ export function FocusCanvas({ active }: { active: boolean }): React.JSX.Element 
       raf = requestAnimationFrame(draw)
       if (now - lastDraw < 33) return
       lastDraw = now
-      const dt = (now - last) / 1000
+      const dt = Math.min(0.1, (now - last) / 1000)
       last = now
-      t += dt * (activeRef.current ? 1 : 0.35)
+
+      const { active: on, kind: k, rising: up } = live.current
+      const style = STYLES[k]
+      const target = { speed: style.speed * (on ? 1 : 0.35), amplitude: style.amplitude }
+      blend = {
+        speed: blend.speed + (target.speed - blend.speed) * 0.03,
+        amplitude: blend.amplitude + (target.amplitude - blend.amplitude) * 0.03,
+        lineAlpha: blend.lineAlpha + ((style.lines ? 1 : 0) - blend.lineAlpha) * 0.03
+      }
+      t += dt * blend.speed
 
       const { width: w, height: h } = canvas
-      const pal = paletteFor(new Date().getHours())
-      ctx.globalCompositeOperation = 'source-over'
-      ctx.fillStyle = pal.bg
-      ctx.fillRect(0, 0, w, h)
-      ctx.globalCompositeOperation = 'screen'
-
+      const dpr = w / window.innerWidth
       const m = Math.min(w, h)
-      pal.blobs.forEach((color, i) => {
-        const sp = 0.025 + i * 0.011
-        const x = w * (0.5 + 0.34 * Math.sin(t * sp * 2 + i * 1.7))
-        const y = h * (0.5 + 0.3 * Math.cos(t * sp * 1.6 + i * 2.3))
-        const r = m * (0.55 + 0.12 * Math.sin(t * 0.05 + i))
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r)
-        g.addColorStop(0, color + '55')
-        g.addColorStop(0.5, color + '22')
-        g.addColorStop(1, color + '00')
-        ctx.fillStyle = g
-        ctx.fillRect(0, 0, w, h)
-      })
-
-      const breath = 0.5 - 0.5 * Math.cos((t / BREATH_SECONDS) * Math.PI * 2)
-      const r = m * (0.22 + 0.06 * breath)
-      const g = ctx.createRadialGradient(w / 2, h / 2, r * 0.2, w / 2, h / 2, r)
-      g.addColorStop(0, `rgba(230,242,234,${0.05 + 0.06 * breath})`)
-      g.addColorStop(1, 'rgba(230,242,234,0)')
-      ctx.fillStyle = g
+      ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, w, h)
+
+      // Flowing hairlines, densest through the middle band.
+      const count = Math.max(style.lines, 14)
+      if (blend.lineAlpha > 0.01) {
+        ctx.lineWidth = dpr
+        for (let i = 0; i < count; i++) {
+          const f = i / (count - 1)
+          const baseY = h * (0.18 + 0.64 * f)
+          const centerWeight = 1 - Math.abs(f - 0.5) * 2
+          const alpha = (0.04 + 0.16 * centerWeight) * blend.lineAlpha
+          ctx.strokeStyle = `rgba(255,255,255,${alpha})`
+          ctx.beginPath()
+          for (let x = 0; x <= w; x += 8 * dpr) {
+            const nx = x / w
+            const y =
+              baseY +
+              m *
+                blend.amplitude *
+                (Math.sin(nx * 6.2 + t * 0.35 + f * 4) * 0.6 +
+                  Math.sin(nx * 13 - t * 0.22 + f * 9) * 0.25) *
+                (0.4 + centerWeight)
+            if (x === 0) ctx.moveTo(x, y)
+            else ctx.lineTo(x, y)
+          }
+          ctx.stroke()
+        }
+      }
+
+      // Concentric rings around the center, breathing.
+      const breath =
+        k === 'recharge'
+          ? boxBreath(now / 1000).value
+          : 0.5 - 0.5 * Math.cos((t / BREATH_SECONDS[k]) * Math.PI * 2)
+      const cx = w / 2
+      const cy = h / 2
+      for (let i = 0; i < style.rings; i++) {
+        const r = m * (0.16 + i * 0.045 + breath * (0.03 + i * 0.012))
+        ctx.strokeStyle =
+          i === 0
+            ? `rgba(${style.accent},${0.25 + 0.25 * breath})`
+            : `rgba(255,255,255,${0.12 - i * 0.012})`
+        ctx.lineWidth = dpr
+        ctx.beginPath()
+        ctx.arc(cx, cy, r, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+      const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, m * 0.3)
+      glow.addColorStop(0, `rgba(${style.accent},${0.05 + 0.07 * breath})`)
+      glow.addColorStop(1, `rgba(${style.accent},0)`)
+      ctx.fillStyle = glow
+      ctx.fillRect(0, 0, w, h)
+
+      // Points of light drifting with the energy curve.
+      const dir = up ? -1 : 1
+      const shown = Math.min(dots.length, style.dots)
+      for (let i = 0; i < shown; i++) {
+        const d = dots[i]
+        d.y += dir * d.v * dt * 14 * dpr * blend.speed
+        d.x += Math.sin(t * 0.3 + d.phase) * 0.15 * dpr
+        if (d.y < -4) d.y = h + 4
+        if (d.y > h + 4) d.y = -4
+        const twinkle = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 1.4 + d.phase * 3))
+        ctx.fillStyle = d.tinted
+          ? `rgba(${style.accent},${0.55 * twinkle})`
+          : `rgba(255,255,255,${0.45 * twinkle})`
+        ctx.beginPath()
+        ctx.arc(d.x, d.y, d.size * dpr, 0, Math.PI * 2)
+        ctx.fill()
+      }
     }
     raf = requestAnimationFrame(draw)
 
@@ -71,11 +174,5 @@ export function FocusCanvas({ active }: { active: boolean }): React.JSX.Element 
     }
   }, [])
 
-  return (
-    <canvas
-      ref={ref}
-      className="absolute -inset-16 h-[calc(100%+8rem)] w-[calc(100%+8rem)]"
-      style={{ filter: 'blur(24px) saturate(1.1)' }}
-    />
-  )
+  return <canvas ref={ref} className="absolute inset-0 h-full w-full" />
 }

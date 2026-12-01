@@ -62,7 +62,7 @@ export function CalendarView(): React.JSX.Element {
       <div>
         <header className="mb-6 flex items-end justify-between">
           <div>
-            <h1 className="font-display text-4xl font-light text-sage-100">
+            <h1 className="font-display text-4xl font-bold tracking-[-0.03em] text-sage-100">
               {fmtMonthYear(month)}
             </h1>
             <div className="mt-1 text-sm text-fog">

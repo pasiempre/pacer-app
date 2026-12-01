@@ -33,7 +33,9 @@ export function Courses(): React.JSX.Element {
     <div className="mx-auto max-w-[1100px] px-10 pt-12 pb-16">
       <header className="mb-8 flex items-end justify-between">
         <div>
-          <h1 className="font-display text-4xl font-light text-sage-100">Courses</h1>
+          <h1 className="font-display text-4xl font-bold tracking-[-0.03em] text-sage-100">
+            Courses
+          </h1>
           <div className="mt-1 text-sm text-fog">
             {remaining.length} remaining · {remaining.reduce((s, c) => s + c.cus, 0)} CUs · in
             order, one after another

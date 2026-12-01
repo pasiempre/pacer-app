@@ -160,7 +160,7 @@ function PlanTab({ course }: { course: Course }): React.JSX.Element {
               <div
                 className={cx(
                   'h-full rounded-full',
-                  logged > course.budgetHours ? 'bg-clay/80' : 'bg-moss-400/80'
+                  logged > course.budgetHours ? 'bg-clay/80' : 'bg-sage-100/90'
                 )}
                 style={{ width: `${Math.min(1, logged / course.budgetHours) * 100}%` }}
               />
@@ -361,7 +361,9 @@ function CardsTab({ course }: { course: Course }): React.JSX.Element {
                   <div
                     className={cx(
                       'mt-3 leading-relaxed',
-                      flipped ? 'text-moss-300' : 'font-display text-xl font-light text-sage-100'
+                      flipped
+                        ? 'text-moss-300'
+                        : 'font-display text-xl font-bold tracking-[-0.03em] text-sage-100'
                     )}
                   >
                     {flipped ? card.back : card.front}
@@ -703,7 +705,7 @@ export function CourseDrawer(): React.JSX.Element {
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 40, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 160, damping: 24 }}
-            className="fixed top-3 right-3 bottom-3 z-40 flex w-[580px] flex-col overflow-hidden rounded-3xl border border-white/[0.08] bg-forest-900/95 shadow-2xl backdrop-blur-xl"
+            className="fixed top-3 right-3 bottom-3 z-40 flex w-[580px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-forest-900/95 shadow-2xl backdrop-blur-xl"
           >
             <div className="flex items-start gap-4 px-6 pt-6 pb-4">
               <Ring
@@ -720,7 +722,7 @@ export function CourseDrawer(): React.JSX.Element {
               </Ring>
               <div className="min-w-0 flex-1">
                 <div className="text-xs tracking-widest text-moss-300">{course.code}</div>
-                <h2 className="mt-0.5 font-display text-2xl leading-snug font-light text-sage-100">
+                <h2 className="mt-0.5 font-display text-2xl leading-snug font-bold tracking-[-0.03em] text-sage-100">
                   {course.name}
                 </h2>
                 <div className="mt-2 flex flex-wrap gap-1.5">

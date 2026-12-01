@@ -5,6 +5,7 @@ import {
   useAlertNotifications,
   useAlerts,
   useAppPrefs,
+  useProjectionHistory,
   useTimerTicker,
   useTrayActions,
   useTraySync
@@ -17,22 +18,7 @@ import { Dashboard } from './views/Dashboard'
 import { Courses } from './views/Courses'
 import { CalendarView } from './views/CalendarView'
 import { SettingsView } from './views/SettingsView'
-
-function Ambient(): React.JSX.Element {
-  return (
-    <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden bg-forest-950/80">
-      <div className="absolute -top-1/3 -left-1/4 h-[80vh] w-[80vh] rounded-full bg-[#1d5a3c] opacity-25 blur-[120px] animate-drift" />
-      <div
-        className="absolute -right-1/4 -bottom-1/3 h-[90vh] w-[90vh] rounded-full bg-[#2b6b4c] opacity-20 blur-[140px] animate-drift"
-        style={{ animationDelay: '-20s' }}
-      />
-      <div
-        className="absolute top-1/3 left-1/2 h-[50vh] w-[50vh] rounded-full bg-[#4c8a5e] opacity-[0.08] blur-[120px] animate-drift"
-        style={{ animationDelay: '-10s' }}
-      />
-    </div>
-  )
-}
+import { InsightsView } from './views/InsightsView'
 
 /** Background work that runs whenever the app is open, even with the window hidden. */
 function BackgroundServices(): null {
@@ -41,6 +27,7 @@ function BackgroundServices(): null {
   useTraySync()
   useTrayActions()
   useAppPrefs()
+  useProjectionHistory()
   return null
 }
 
@@ -53,7 +40,6 @@ function App(): React.JSX.Element {
 
   return (
     <div className="flex h-full">
-      <Ambient />
       <Sidebar />
       <main className="relative flex-1 overflow-y-auto">
         <div className="drag sticky top-0 z-10 h-10" />
@@ -70,6 +56,7 @@ function App(): React.JSX.Element {
                 {view === 'dashboard' && <Dashboard />}
                 {view === 'courses' && <Courses />}
                 {view === 'calendar' && <CalendarView />}
+                {view === 'insights' && <InsightsView />}
                 {view === 'settings' && <SettingsView />}
               </motion.div>
             </AnimatePresence>

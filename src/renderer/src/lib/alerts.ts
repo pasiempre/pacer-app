@@ -1,7 +1,7 @@
-import { differenceInHours, parseISO } from 'date-fns'
+import { addDays, differenceInHours, parseISO } from 'date-fns'
 import { AppData } from './types'
 import { activeCourse, nextCourse, Projection } from './pace'
-import { currentTermEnd, daysUntil, fmtLong, todayISO } from './dates'
+import { currentTermEnd, daysUntil, fmtLong, toISODate, todayISO } from './dates'
 import { fmtHours, HoursSummary } from './hours'
 
 export type AlertTone = 'calm' | 'nudge' | 'urgent'
@@ -11,6 +11,7 @@ export type AlertAction =
   | { kind: 'open-course'; code: string }
   | { kind: 'open-url'; url: string; label: string }
   | { kind: 'start-focus' }
+  | { kind: 'open-insights' }
 
 export interface PacerAlert {
   key: string
@@ -117,6 +118,23 @@ export function computeAlerts(data: AppData, p: Projection, hours: HoursSummary)
         title: `Term ends ${fmtLong(termEnd)} (${left} days)`,
         body: `${crossing.code} is projected to run past the term end. Courses don't carry over cleanly, so finish it or pick a shorter course with your mentor.`,
         actions: [{ kind: 'open-course', code: crossing.code }],
+        daily: true
+      })
+    }
+  }
+
+  const now = new Date()
+  if (now.getDay() === 1) {
+    const lastMonday = toISODate(addDays(now, -7))
+    const lastWeek = data.sessions.filter((s) => s.date >= lastMonday && s.date < todayISO())
+    if (lastWeek.length) {
+      const total = lastWeek.reduce((n, s) => n + s.minutes / 60, 0)
+      alerts.push({
+        key: `insights:${todayISO()}`,
+        tone: 'calm',
+        title: 'Your weekly insights are ready',
+        body: `Last week: ${fmtHours(total)} of ${data.settings.weeklyHours} hours. See which days and hours worked best.`,
+        actions: [{ kind: 'open-insights' }],
         daily: true
       })
     }

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from './store'
 import { activeCourse, project, Projection } from './lib/pace'
 import { computeAlerts, PacerAlert } from './lib/alerts'
-import { fmtLong, fromISO, todayISO } from './lib/dates'
+import { fmtLong, fromISO, toISODate, todayISO } from './lib/dates'
+import { EnergyPhase, hourOf, isRising, phaseAt } from './lib/energy'
 import { fmtHours, HoursSummary, summarizeHours } from './lib/hours'
 
 /** Re-renders when the calendar day changes so projections roll forward on their own. */
@@ -171,8 +172,35 @@ export function useTimerTicker(): void {
 export function useAppPrefs(): void {
   const launchAtLogin = useStore((s) => s.data.settings.launchAtLogin)
   const showInDock = useStore((s) => s.data.settings.showInDock)
+  const icloudBackup = useStore((s) => s.data.settings.icloudBackup)
   const loaded = useStore((s) => s.loaded)
   useEffect(() => {
-    if (loaded) window.api.setAppPrefs({ launchAtLogin, showInDock })
-  }, [launchAtLogin, showInDock, loaded])
+    if (loaded) window.api.setAppPrefs({ launchAtLogin, showInDock, icloudBackup })
+  }, [launchAtLogin, showInDock, icloudBackup, loaded])
+}
+
+/** Keeps one projected-graduation snapshot per day so weekly insights can show the trend. */
+export function useProjectionHistory(): void {
+  const p = useProjection()
+  const now = useToday()
+  const recordProjection = useStore((s) => s.recordProjection)
+  const date = toISODate(now)
+  const finish = toISODate(p.finish)
+  const track = p.track.id
+  useEffect(() => {
+    const last = useStore.getState().data.history.at(-1)
+    if (last && last.date === date && last.finish === finish && last.track === track) return
+    recordProjection({ date, finish, track })
+  }, [date, finish, track, recordProjection])
+}
+
+/** The energy phase for right now, refreshed every minute. */
+export function useEnergyPhase(): { phase: EnergyPhase; hour: number; rising: boolean } {
+  const chrono = useStore((s) => s.data.settings.chronotype)
+  const [hour, setHour] = useState(() => hourOf(new Date()))
+  useEffect(() => {
+    const id = setInterval(() => setHour(hourOf(new Date())), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  return { phase: phaseAt(hour, chrono), hour, rising: isRising(hour, chrono) }
 }
