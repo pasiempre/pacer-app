@@ -2,13 +2,24 @@ import { contextBridge, ipcRenderer, IpcRendererEvent } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 
 const api = {
+  windowMode: (): Promise<'normal' | 'mini' | 'compact'> => ipcRenderer.invoke('window:mode'),
+  recoverData: (): Promise<unknown> => ipcRenderer.invoke('data:recover'),
   loadData: (): Promise<unknown> => ipcRenderer.invoke('data:load'),
   saveData: (data: unknown): Promise<void> => ipcRenderer.invoke('data:save', data),
   revealData: (): Promise<void> => ipcRenderer.invoke('data:reveal'),
   exportData: (data: unknown): Promise<boolean> => ipcRenderer.invoke('data:export', data),
-  notify: (title: string, body: string): Promise<void> => ipcRenderer.invoke('notify', title, body),
+  notify: (title: string, body: string, destination?: string): Promise<void> =>
+    ipcRenderer.invoke('notify', title, body, destination),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke('open-external', url),
   copyText: (text: string): Promise<void> => ipcRenderer.invoke('clipboard:write', text),
+  setWindowMode: (mode: string): Promise<void> => ipcRenderer.invoke('window:set-mode', mode),
+  soundFolder: (action: string) => ipcRenderer.invoke('sounds:folder', action),
+  scanImage: (bytes: Uint8Array) => ipcRenderer.invoke('ocr:scan', bytes),
+  inboxOpen: (): Promise<boolean> => ipcRenderer.invoke('inbox:open'),
+  inboxNext: (seen: string[]) => ipcRenderer.invoke('inbox:next', seen),
+  ocrAvailable: (): Promise<boolean> => ipcRenderer.invoke('ocr:available'),
+  ocrPick: (): Promise<string | null> => ipcRenderer.invoke('ocr:pick'),
+  ocrClipboard: (): Promise<string | null> => ipcRenderer.invoke('ocr:clipboard'),
   updateTray: (payload: unknown): void => ipcRenderer.send('tray:update', payload),
   setAppPrefs: (prefs: unknown): void => ipcRenderer.send('app:prefs', prefs),
   trayPanelAction: (action: string): void => ipcRenderer.send('tray:panel-action', action),

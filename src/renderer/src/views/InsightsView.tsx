@@ -1,3 +1,5 @@
+import { Patterns } from '../components/Patterns'
+import { Review } from '../components/Review'
 import { useMemo, useState } from 'react'
 import { addDays, format, startOfWeek } from 'date-fns'
 import { motion } from 'motion/react'
@@ -6,16 +8,11 @@ import { useStore } from '../store'
 import { useToday } from '../hooks'
 import { fmtHours } from '../lib/hours'
 import { fmtLong, fromISO } from '../lib/dates'
-import { fmtHourOfDay, weekInsights } from '../lib/insights'
+import { breathingStreak, fmtHourOfDay, weekInsights } from '../lib/insights'
 import { energyAt } from '../lib/energy'
 import { Card, Label } from '../components/ui'
 import { cx } from '../lib/cx'
-
-const fade = (i: number): object => ({
-  initial: { opacity: 0, y: 10 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.7, delay: 0.06 * i, ease: [0.2, 0.8, 0.2, 1] }
-})
+import { fadeUp } from '../lib/motion'
 
 function Big({
   label,
@@ -51,6 +48,7 @@ export function InsightsView(): React.JSX.Element {
   const [offset, setOffset] = useState(0)
   const startMs = addDays(startOfWeek(now, { weekStartsOn: 1 }), offset * 7).getTime()
   const w = useMemo(() => weekInsights(data, new Date(startMs), now), [data, startMs, now])
+  const bStreak = useMemo(() => breathingStreak(data, now), [data, now])
   const start = w.start
 
   const maxDay = Math.max(w.dailyTarget * 1.25, ...w.days.map((d) => d.hours))
@@ -64,7 +62,7 @@ export function InsightsView(): React.JSX.Element {
 
   return (
     <div className="mx-auto max-w-[1080px] px-10 pt-12 pb-16">
-      <motion.header {...fade(0)} className="mb-8 flex items-end justify-between gap-6">
+      <motion.header {...fadeUp(0)} className="mb-8 flex items-end justify-between gap-6">
         <div>
           <div className="text-sm text-fog">
             Week of {format(start, 'MMMM d')} – {format(addDays(start, 6), 'MMMM d')}
@@ -100,8 +98,10 @@ export function InsightsView(): React.JSX.Element {
           </button>
         </div>
       </motion.header>
+      <Patterns end={offset === 0 ? now : addDays(start, 6)} />
+      <Review start={start} now={now} />
 
-      <motion.div {...fade(1)}>
+      <motion.div {...fadeUp(1)}>
         <Card className="grid grid-cols-4 gap-8 p-7">
           <Big label="Hours" value={fmtHours(w.totalHours)} sub={`of ${w.target} · ${deltaText}`} />
           <Big
@@ -133,7 +133,7 @@ export function InsightsView(): React.JSX.Element {
       </motion.div>
 
       <div className="mt-6 grid grid-cols-[1.3fr_1fr] gap-6">
-        <motion.div {...fade(2)}>
+        <motion.div {...fadeUp(2)}>
           <Card className="p-7">
             <Label>Daily hours</Label>
             <div className="relative mt-4 flex h-44 items-end gap-4">
@@ -178,7 +178,7 @@ export function InsightsView(): React.JSX.Element {
           </Card>
         </motion.div>
 
-        <motion.div {...fade(2)}>
+        <motion.div {...fadeUp(2)}>
           <Card className="h-full p-7">
             <Label>When you study</Label>
             <div className="text-[13px] text-mist italic">
@@ -228,7 +228,7 @@ export function InsightsView(): React.JSX.Element {
       </div>
 
       <div className="mt-6 grid grid-cols-[1.3fr_1fr] gap-6">
-        <motion.div {...fade(3)}>
+        <motion.div {...fadeUp(3)}>
           <Card className="p-7">
             <Label>By course</Label>
             {w.byCourse.length === 0 ? (
@@ -254,7 +254,7 @@ export function InsightsView(): React.JSX.Element {
           </Card>
         </motion.div>
 
-        <motion.div {...fade(3)}>
+        <motion.div {...fadeUp(3)}>
           <Card className="p-7">
             <Label>Milestones</Label>
             <div className="mt-2 flex flex-col gap-2 text-sm">
@@ -269,11 +269,33 @@ export function InsightsView(): React.JSX.Element {
               <div className="flex justify-between">
                 <span className="text-mist">Workouts</span>
                 <span className="text-sage-100">
-                  {w.days.filter((d) => data.workouts[d.iso]?.length).length}
-                  {(() => {
-                    const groups = new Set(w.days.flatMap((d) => data.workouts[d.iso] ?? []))
-                    return groups.size ? ` · ${[...groups].join(', ')}` : ''
-                  })()}
+                  {w.workoutDays === 0
+                    ? '0'
+                    : `${w.workoutDays}${w.workoutMinutes ? ` · ${w.workoutMinutes} min` : ''}${
+                        w.workoutGroups.length ? ` · ${w.workoutGroups.join(', ')}` : ''
+                      }`}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-mist">Nutrition</span>
+                <span className="text-sage-100">
+                  {w.nutritionDays === 0
+                    ? '—'
+                    : `${w.nutritionDays} day${w.nutritionDays === 1 ? '' : 's'} · ${Math.round(
+                        w.avgCalories
+                      )} kcal avg${w.cheatCount ? ` · ${w.cheatCount} cheat` : ''}`}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-mist">Breathing</span>
+                <span className="text-sage-100">
+                  {w.breathSessions === 0
+                    ? bStreak > 0
+                      ? `${bStreak}-day streak`
+                      : '0'
+                    : `${w.breathSessions} · ${fmtHours(w.breathMinutes / 60)} h${
+                        bStreak > 0 ? ` · ${bStreak}-day streak` : ''
+                      }`}
                 </span>
               </div>
               <div className="flex justify-between">

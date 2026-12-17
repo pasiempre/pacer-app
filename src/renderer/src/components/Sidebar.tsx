@@ -1,7 +1,17 @@
-import { Activity, CalendarDays, LayoutDashboard, Library, Play, Settings2 } from 'lucide-react'
+import {
+  Activity,
+  NotebookPen,
+  CalendarDays,
+  LayoutDashboard,
+  Library,
+  Minimize2,
+  PictureInPicture2,
+  Play,
+  Settings2
+} from 'lucide-react'
 import { motion } from 'motion/react'
 import { useStore, View } from '../store'
-import { useProjection } from '../hooks'
+import { useEnergyPhase } from '../hooks'
 import { cx } from '../lib/cx'
 import { Owl } from './Owl'
 
@@ -9,15 +19,14 @@ const NAV: { id: View; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'Today', icon: LayoutDashboard },
   { id: 'courses', label: 'Courses', icon: Library },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'journal', label: 'Journal', icon: NotebookPen },
   { id: 'insights', label: 'Insights', icon: Activity },
   { id: 'settings', label: 'Settings', icon: Settings2 }
 ]
 
 export function Sidebar(): React.JSX.Element {
-  const { view, setView, data, setFocusOpen } = useStore()
-  const p = useProjection()
-  const total = data.settings.cusBefore + p.earnedCus
-  const pct = total / data.settings.totalCus
+  const { view, setView, setFocusOpen, setWindowMode } = useStore()
+  const { phase } = useEnergyPhase()
 
   return (
     <aside className="drag flex w-[220px] shrink-0 flex-col border-r border-white/[0.07] bg-black px-4 pt-14 pb-5">
@@ -36,11 +45,28 @@ export function Sidebar(): React.JSX.Element {
       </div>
 
       <button
-        onClick={() => setFocusOpen(true)}
-        className="no-drag mb-5 flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-3 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85"
+        onClick={() => setFocusOpen(true, phase.mode)}
+        className="no-drag mb-2 flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white px-3 py-2.5 text-sm font-semibold text-black transition-colors hover:bg-white/85"
       >
         <Play size={14} /> Enter focus
       </button>
+
+      <div className="no-drag mb-5 flex gap-2">
+        <button
+          onClick={() => setWindowMode('mini')}
+          title="Small always-on-top timer"
+          className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/10 py-1.5 text-[11px] text-mist transition-colors hover:bg-white/[0.05] hover:text-sage-100"
+        >
+          <Minimize2 size={12} /> Mini
+        </button>
+        <button
+          onClick={() => setWindowMode('compact')}
+          title="Companion window"
+          className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/10 py-1.5 text-[11px] text-mist transition-colors hover:bg-white/[0.05] hover:text-sage-100"
+        >
+          <PictureInPicture2 size={12} /> Compact
+        </button>
+      </div>
 
       <nav className="no-drag flex flex-col gap-1">
         {NAV.map(({ id, label, icon: Icon }) => (
@@ -49,7 +75,7 @@ export function Sidebar(): React.JSX.Element {
             onClick={() => setView(id)}
             className={cx(
               'relative flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors duration-300',
-              view === id ? 'text-sage-100' : 'text-fog hover:text-sage-200'
+              view === id ? 'text-sage-100' : 'text-mist hover:text-sage-200'
             )}
           >
             {view === id && (
@@ -64,24 +90,6 @@ export function Sidebar(): React.JSX.Element {
           </button>
         ))}
       </nav>
-
-      <div className="no-drag mt-auto px-2">
-        <div className="mb-2 flex items-baseline justify-between">
-          <span className="text-[11px] tracking-[0.14em] text-fog">DEGREE</span>
-          <span className="text-xs text-sage-200">
-            {total}/{data.settings.totalCus} CU
-          </span>
-        </div>
-        <div className="h-1 overflow-hidden rounded-full bg-white/[0.1]">
-          <motion.div
-            className="h-full rounded-full bg-white"
-            initial={false}
-            animate={{ width: `${pct * 100}%` }}
-            transition={{ duration: 1.2, ease: [0.2, 0.8, 0.2, 1] }}
-          />
-        </div>
-        <div className="mt-2 text-[11px] text-fog">{Math.round(pct * 100)}% grown</div>
-      </div>
     </aside>
   )
 }

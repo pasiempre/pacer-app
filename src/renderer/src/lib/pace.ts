@@ -73,14 +73,29 @@ export interface Projection {
   requiredVelocity: number | null
 }
 
-export const budgetDays = (c: Course, hoursPerStudyDay: number): number =>
-  c.budgetHours / hoursPerStudyDay
+/**
+ * How many study days a course should take. If the user set an explicit Length (in calendar days),
+ * that wins and is converted to study days; otherwise it's estimated from the budget hours.
+ */
+export const budgetDays = (
+  c: Course,
+  hoursPerStudyDay: number,
+  calendarPerStudyDay = 1
+): number => {
+  if (c.durationDays && c.durationDays > 0) return c.durationDays / calendarPerStudyDay
+  return c.budgetHours / hoursPerStudyDay
+}
 
 /**
  * How fast you've actually been relative to budgets on finished courses.
  * Blended toward 1.0 with a month-long prior so a single fast or slow course doesn't swing the projection.
  */
-function paceMultiplier(courses: Course[], hoursPerStudyDay: number, rest: Set<string>): number {
+function paceMultiplier(
+  courses: Course[],
+  hoursPerStudyDay: number,
+  rest: Set<string>,
+  calendarPerStudyDay: number
+): number {
   const PRIOR_DAYS = 30
   let actual = PRIOR_DAYS
   let budget = PRIOR_DAYS
@@ -92,7 +107,7 @@ function paceMultiplier(courses: Course[], hoursPerStudyDay: number, rest: Set<s
       1,
       studyDaysBetween(fromISO(c.startedAt), addDays(fromISO(workEnd), 1), rest)
     )
-    budget += budgetDays(c, hoursPerStudyDay)
+    budget += budgetDays(c, hoursPerStudyDay, calendarPerStudyDay)
   }
   return Math.min(3, Math.max(0.4, actual / budget))
 }
@@ -102,15 +117,19 @@ export function project(data: AppData, now: Date = today()): Projection {
   const rest = new Set(settings.restDays)
   const hoursPerStudyDay = settings.weeklyHours / settings.studyDaysPerWeek
   const calendarPerStudyDay = 7 / settings.studyDaysPerWeek
-  const m = paceMultiplier(courses, hoursPerStudyDay, rest)
+  const m = paceMultiplier(courses, hoursPerStudyDay, rest, calendarPerStudyDay)
 
   const items: Record<string, PlanItem> = {}
   let cursor = now.getTime()
   let finish = now.getTime()
   let remainingStudyDays = 0
 
-  for (const c of courses) {
-    const bDays = budgetDays(c, hoursPerStudyDay)
+  // A course started out of order consumes time before the remaining queue.
+  const queue = [...courses].sort(
+    (a, b) => Number(WORKING_PHASES.includes(b.phase)) - Number(WORKING_PHASES.includes(a.phase))
+  )
+  for (const c of queue) {
+    const bDays = budgetDays(c, hoursPerStudyDay, calendarPerStudyDay)
 
     if (c.phase === 'passed') {
       const start = c.startedAt
@@ -250,4 +269,10 @@ export function activeCourse(courses: Course[]): Course | undefined {
 
 export function nextCourse(courses: Course[]): Course | undefined {
   return courses.find((c) => c.phase === 'not_started')
+}
+
+/** Share of a course's sections checked off; a passed course counts as complete. */
+export function sectionProgress(c: Course): number {
+  if (c.phase === 'passed') return 1
+  return c.sections.length ? c.sections.filter((s) => s.done).length / c.sections.length : 0
 }

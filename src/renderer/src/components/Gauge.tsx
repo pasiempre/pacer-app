@@ -1,4 +1,4 @@
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import { gaugePosition, Projection, TRACKS } from '../lib/pace'
 import { fmtLong } from '../lib/dates'
 
@@ -21,6 +21,9 @@ function arcPath(from: number, to: number, r = R): string {
 
 export function Gauge({ projection }: { projection: Projection }): React.JSX.Element {
   const p = gaugePosition(projection.finish)
+  const angle = Math.PI * (1 - p)
+  const x = CX + R * Math.cos(angle),
+    y = CY - R * Math.sin(angle)
   const zones = [...TRACKS].reverse()
   const color = projection.track.color
 
@@ -62,36 +65,35 @@ export function Gauge({ projection }: { projection: Projection }): React.JSX.Ele
           )
         })}
 
-        <motion.g
-          initial={{ rotate: -90 }}
-          animate={{ rotate: -90 + p * 180 }}
-          transition={{ type: 'spring', stiffness: 30, damping: 12 }}
-          style={{ transformOrigin: `${CX}px ${CY}px`, transformBox: 'view-box' }}
-        >
-          <circle
-            cx={CX}
-            cy={CY - R}
-            r={14}
-            fill={color}
-            fillOpacity={0.16}
-            className="animate-breathe"
-            style={{ transformOrigin: `${CX}px ${CY - R}px`, transformBox: 'view-box' }}
-          />
-          <circle cx={CX} cy={CY - R} r={5} fill="#ffffff" />
-        </motion.g>
+        <line
+          x1={CX}
+          y1={CY}
+          x2={x}
+          y2={y}
+          stroke={color}
+          strokeOpacity={0.35}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+        <circle cx={x} cy={y} r={13} fill={color} fillOpacity={0.16} />
+        <circle cx={x} cy={y} r={5} fill="white" />
+        <circle cx={CX} cy={CY} r={3} fill="#ffffff" fillOpacity={0.4} />
       </svg>
 
       <div className="pointer-events-none absolute inset-x-0 text-center" style={{ top: CY - 78 }}>
         <div className="text-[11px] uppercase tracking-[0.2em] text-fog">Projected graduation</div>
-        <motion.div
-          key={projection.finish.toDateString()}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8 }}
-          className="mt-1 font-display text-[34px] font-bold tracking-[-0.03em] leading-tight text-sage-100"
-        >
-          {fmtLong(projection.finish)}
-        </motion.div>
+        <AnimatePresence mode="popLayout">
+          <motion.div
+            key={projection.finish.toDateString()}
+            initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -10, filter: 'blur(4px)', position: 'absolute' }}
+            transition={{ duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }}
+            className="mt-1 inset-x-0 font-display text-[34px] font-bold tracking-[-0.03em] leading-tight text-sage-100"
+          >
+            {fmtLong(projection.finish)}
+          </motion.div>
+        </AnimatePresence>
         <div className="mt-1 text-sm" style={{ color }}>
           {projection.track.label}
         </div>

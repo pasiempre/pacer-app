@@ -1,7 +1,7 @@
-import { addDays, differenceInHours, parseISO } from 'date-fns'
+import { addDays, differenceInHours, format as fmtDate, parseISO, startOfWeek } from 'date-fns'
 import { AppData } from './types'
 import { activeCourse, nextCourse, Projection } from './pace'
-import { currentTermEnd, daysUntil, fmtLong, toISODate, todayISO } from './dates'
+import { currentTermEnd, daysUntil, fmtLong, fromISO, toISODate, todayISO } from './dates'
 import { fmtHours, HoursSummary } from './hours'
 
 export type AlertTone = 'calm' | 'nudge' | 'urgent'
@@ -12,6 +12,21 @@ export type AlertAction =
   | { kind: 'open-url'; url: string; label: string }
   | { kind: 'start-focus' }
   | { kind: 'open-insights' }
+  | { kind: 'mark-rest'; iso: string; label: string }
+
+/** The most recent day this week, before today, that has no logged time and isn't already a rest day. */
+function recentOffDay(data: AppData): string | undefined {
+  const restSet = new Set(data.settings.restDays)
+  const byDate = new Map<string, number>()
+  for (const s of data.sessions) byDate.set(s.date, (byDate.get(s.date) ?? 0) + s.minutes)
+  const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 })
+  for (let d = addDays(new Date(), -1); d >= weekStart; d = addDays(d, -1)) {
+    const iso = toISODate(d)
+    if (iso < data.settings.programStart) break
+    if (!restSet.has(iso) && (byDate.get(iso) ?? 0) === 0) return iso
+  }
+  return undefined
+}
 
 export interface PacerAlert {
   key: string
@@ -29,32 +44,57 @@ export function computeAlerts(data: AppData, p: Projection, hours: HoursSummary)
   const next = nextCourse(data.courses)
 
   const behind = hours.weekExpectedSoFar - hours.weekHours
-  if (behind >= hours.todayTarget && behind >= 2) {
+  if (!hours.weekDone && !hours.isRestDay && behind >= hours.todayTarget && behind >= 2) {
+    const offDay = recentOffDay(data)
     alerts.push({
       key: `hours-behind:${todayISO()}`,
       tone: behind >= hours.weekTarget / 4 ? 'urgent' : 'nudge',
       title: `${fmtHours(behind)} hours behind this week`,
-      body: `You've logged ${fmtHours(hours.weekHours)} of the ${fmtHours(hours.weekExpectedSoFar)} hours planned so far this week. A couple of extra focus blocks today closes the gap.`,
-      actions: [{ kind: 'start-focus' }],
+      body: `You've logged ${fmtHours(hours.weekHours)} of the ${fmtHours(hours.weekExpectedSoFar)} hours planned so far this week. You can add a focus block today${offDay ? ', or mark the day you took off as rest' : ''}.`,
+      actions: [
+        { kind: 'start-focus' },
+        ...(offDay
+          ? [
+              {
+                kind: 'mark-rest' as const,
+                iso: offDay,
+                label: `${fmtDate(fromISO(offDay), 'EEE')} was a rest day`
+              }
+            ]
+          : [])
+      ],
       daily: true
     })
   }
 
   for (const c of data.courses) {
     if (c.phase !== 'submitted' || c.mentorAsked) continue
-    alerts.push({
-      key: `pa-submitted:${c.code}`,
-      tone: 'urgent',
-      title: `${c.code} submitted. Keep the momentum going.`,
-      body: next
-        ? `Grading can take 2–3 days. Ask your mentor to unlock ${next.code} (${next.name}) now so you aren't waiting on the queue.`
-        : 'Grading can take 2–3 days. Ask your mentor about your next course.',
-      actions: [
-        { kind: 'open-url', url: 'https://my.wgu.edu/degree-plan', label: 'Open degree plan' },
-        ...(next && !active ? [{ kind: 'start-next' as const, code: next.code }] : [])
-      ],
-      daily: false
-    })
+    if (active) {
+      // A class is in grading while another is already in progress. Keep the focus on the class
+      // that's being graded and the chance it comes back, not on unlocking the wrong next course.
+      alerts.push({
+        key: `pa-submitted:${c.code}`,
+        tone: 'calm',
+        title: `${c.code} is in grading`,
+        body: `Grading usually takes 2–3 days. Keep going on ${active.code}. If ${c.code} comes back for revisions you can pick it up without losing your place.`,
+        actions: [{ kind: 'open-course', code: c.code }],
+        daily: false
+      })
+    } else {
+      alerts.push({
+        key: `pa-submitted:${c.code}`,
+        tone: 'nudge',
+        title: `${c.code} submitted. Line up what's next.`,
+        body: next
+          ? `Grading usually takes 2–3 days. Ask your mentor to unlock ${next.code} (${next.name}) so you aren't waiting on the queue.`
+          : 'Grading usually takes 2–3 days. Ask your mentor about your next course.',
+        actions: [
+          { kind: 'open-url', url: 'https://my.wgu.edu/degree-plan', label: 'Open degree plan' },
+          ...(next ? [{ kind: 'start-next' as const, code: next.code }] : [])
+        ],
+        daily: false
+      })
+    }
   }
 
   if (active) {
@@ -64,7 +104,7 @@ export function computeAlerts(data: AppData, p: Projection, hours: HoursSummary)
       alerts.push({
         key: `overrun:${active.code}`,
         tone: over > item.budgetDays * 0.5 ? 'urgent' : 'nudge',
-        title: `${active.code} is past its budget: day ${item.elapsedDays + 1} of ~${Math.ceil(item.budgetDays)}`,
+        title: `${active.code} is ${Math.max(1, Math.round(over))} day${Math.round(over) === 1 ? '' : 's'} over its budget`,
         body:
           active.assessment === 'OA'
             ? 'Take the pre-assessment now. Its coaching report shows exactly which topics are left.'

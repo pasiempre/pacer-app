@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSyncExternalStore, useEffect, useMemo, useRef, useState } from 'react'
+import { muted } from './lib/tracking'
 import { useStore } from './store'
 import { activeCourse, project, Projection } from './lib/pace'
 import { computeAlerts, PacerAlert } from './lib/alerts'
@@ -6,28 +7,54 @@ import { fmtLong, fromISO, toISODate, todayISO } from './lib/dates'
 import { EnergyPhase, FocusKind, hourOf, isRising, phaseAt } from './lib/energy'
 import { TrayPanelData } from './lib/trayPanel'
 import { format } from 'date-fns'
-import { fmtHours, HoursSummary, summarizeHours } from './lib/hours'
+import { liveHours, fmtHours, HoursSummary, summarizeHours } from './lib/hours'
+import { dailyLine, Quote } from './lib/quotes'
 
-/** Re-renders when the calendar day changes so projections roll forward on their own. */
+// All views share a single local-day clock, including the cards in the reading list.
+const subscribers = new Set<() => void>()
+let clock: ReturnType<typeof setInterval> | undefined
+function subscribeDay(cb: () => void): () => void {
+  subscribers.add(cb)
+  if (!clock) clock = setInterval(() => subscribers.forEach((f) => f()), 60000)
+  return () => {
+    subscribers.delete(cb)
+    if (!subscribers.size) {
+      clearInterval(clock)
+      clock = undefined
+    }
+  }
+}
 export function useToday(): Date {
-  const [iso, setIso] = useState(todayISO())
-  useEffect(() => {
-    const id = setInterval(() => setIso(todayISO()), 60_000)
-    return () => clearInterval(id)
-  }, [])
+  const iso = useSyncExternalStore(subscribeDay, todayISO)
   return useMemo(() => fromISO(iso), [iso])
 }
 
-export function useProjection(): Projection {
-  const data = useStore((s) => s.data)
-  const now = useToday()
-  return useMemo(() => project(data, now), [data, now])
+// Share derived results between the tray, sidebar and views for the same immutable snapshot.
+function dailySelector<T>(
+  derive: (data: import('./lib/types').AppData, now: Date) => T
+): typeof derive {
+  const results = new WeakMap<import('./lib/types').AppData, { day: number; value: T }>()
+  return (data, now) => {
+    const entry = results.get(data)
+    if (entry?.day === now.getTime()) return entry.value
+    const value = derive(data, now)
+    results.set(data, { day: now.getTime(), value })
+    return value
+  }
 }
-
+const projectionFor = dailySelector(project)
+const hoursFor = dailySelector(summarizeHours)
+export function useProjection(): Projection {
+  return projectionFor(
+    useStore((s) => s.data),
+    useToday()
+  )
+}
 export function useHours(): HoursSummary {
-  const data = useStore((s) => s.data)
-  const now = useToday()
-  return useMemo(() => summarizeHours(data, now), [data, now])
+  return hoursFor(
+    useStore((s) => s.data),
+    useToday()
+  )
 }
 
 export function useAlerts(): PacerAlert[] {
@@ -64,11 +91,23 @@ const NOTIFIED_KEY = 'pacer:notified'
 export function useAlertNotifications(alerts: PacerAlert[]): void {
   useEffect(() => {
     const day = todayISO()
+    if (muted(useStore.getState().data.settings)) return
     const seen: Record<string, string> = JSON.parse(localStorage.getItem(NOTIFIED_KEY) ?? '{}')
     let changed = false
     for (const a of alerts) {
       if (seen[a.key] === day || (!a.daily && seen[a.key])) continue
-      window.api.notify(a.title, a.body)
+      const dest = a.actions[0]
+      window.api.notify(
+        a.title,
+        a.body,
+        dest?.kind === 'open-course'
+          ? 'course:' + dest.code
+          : dest?.kind === 'open-insights'
+            ? 'insights'
+            : dest?.kind === 'start-focus'
+              ? 'focus'
+              : 'dashboard'
+      )
       seen[a.key] = day
       changed = true
     }
@@ -116,31 +155,39 @@ export function useTraySync(): void {
   const data = useStore((s) => s.data)
   const timer = useStore((s) => s.timer)
   const p = useProjection()
-  const h = useHours()
   const energy = useEnergyPhase()
   const remaining = useTimerRemaining()
+  const h = liveHours(useHours(), timer, remaining)
   const last = useRef('')
 
   const clock = fmtClock(remaining)
   const active = activeCourse(data.courses)
   const item = active ? p.items[active.code] : undefined
-  const weekDone = !h.isRestDay && h.todayTarget === 0
-  const dayProgress =
-    h.todayTarget > 0 ? h.todayHours / h.todayTarget : h.todayHours > 0 || weekDone ? 1 : 0
-  const blockMs =
-    (timer.mode === 'focus' ? data.settings.focusMinutes : data.settings.breakMinutes) * 60_000
+  const { weekDone, dayProgress } = h
+  const blockMs = timer.durationMs
   const blockProgress = timer.status === 'idle' ? 0 : 1 - remaining / blockMs
   const todayIso = toISODate(new Date())
 
   useEffect(() => {
     const timerOn = timer.status !== 'idle'
-    const title = timerOn
-      ? `${timer.mode === 'break' ? 'Break ' : ''}${clock}`
-      : h.isRestDay
-        ? 'Rest'
-        : weekDone
-          ? `${fmtHours(h.todayHours)}h ✓`
-          : `${fmtHours(h.todayHours)} / ${fmtHours(h.todayTarget)}h`
+    const titles = {
+      today: fmtHours(h.todayHours) + 'h',
+      week: fmtHours(h.weekHours) + ' / ' + h.weekTarget + 'h',
+      remaining: fmtHours(Math.max(0, h.todayTarget - h.todayHours)) + 'h left',
+      course: timer.code ?? active?.code ?? 'Pacer',
+      icon: ''
+    }
+    const choice = data.settings.trayView ?? 'auto'
+    const title =
+      choice !== 'auto'
+        ? titles[choice]
+        : timerOn
+          ? `${timer.mode === 'break' ? 'Break ' : ''}${clock}`
+          : h.isRestDay
+            ? 'Rest'
+            : weekDone
+              ? `${fmtHours(h.todayHours)}h ✓`
+              : `${fmtHours(h.todayHours)} / ${fmtHours(h.todayTarget)}h`
 
     const panel: TrayPanelData = {
       date: format(new Date(), 'EEEE, MMM d'),
@@ -208,6 +255,8 @@ export function useTraySync(): void {
     item,
     energy.phase,
     energy.rising,
+    data.settings.trayView,
+    timer.code,
     data.workouts,
     todayIso
   ])
@@ -219,7 +268,16 @@ export function useTrayActions(): void {
     () =>
       window.api.onTrayAction((action) => {
         const s = useStore.getState()
-        if (action === 'toggle-timer') s.toggleTimer()
+        if (action === 'window:normal') useStore.setState({ windowMode: 'normal' })
+        else if (action.startsWith('go:')) {
+          const dest = action.slice(3)
+          s.setFocusOpen(dest === 'focus')
+          if (dest.startsWith('course:')) s.openCourse(dest.slice(7))
+          else if (dest !== 'focus') s.setView(dest === 'insights' ? 'insights' : 'dashboard')
+        } else if (action === 'start-focus') {
+          s.setFocusOpen(true, 'focus')
+          if (s.timer.status === 'idle') s.startTimer()
+        } else if (action === 'toggle-timer') s.toggleTimer()
         else if (action === 'stop-timer') s.stopTimer()
         else if (action === 'open-focus') s.setFocusOpen(true)
         else if (action.startsWith('focus:')) s.setFocusOpen(true, action.slice(6) as FocusKind)
@@ -282,7 +340,13 @@ export function useEveningCheckIn(): void {
       const { data, timer } = useStore.getState()
       const hour = data.settings.checkInHour
       const now = new Date()
-      if (hour === null || now.getHours() < hour || timer.status === 'running') return
+      if (
+        muted(data.settings) ||
+        hour === null ||
+        now.getHours() < hour ||
+        timer.status === 'running'
+      )
+        return
       const day = todayISO()
       if (localStorage.getItem(CHECKIN_KEY) === day) return
       localStorage.setItem(CHECKIN_KEY, day)
@@ -302,4 +366,18 @@ export function useEveningCheckIn(): void {
     const id = setInterval(check, 60_000)
     return () => clearInterval(id)
   }, [])
+}
+
+/** Today's quote or progress line. */
+export function useDailyQuote(): Quote {
+  const data = useStore((s) => s.data)
+  const p = useProjection()
+  const h = useHours()
+  const now = useToday()
+  return dailyLine(now, {
+    earnedCus: data.settings.cusBefore + p.earnedCus,
+    totalCus: data.settings.totalCus,
+    coursesLeft: data.courses.filter((c) => c.phase !== 'passed').length,
+    streak: h.streak
+  })
 }

@@ -35,3 +35,35 @@ export const TERM_ENDS = [
 export function currentTermEnd(now: Date = today()): Date {
   return TERM_ENDS.find((t) => t >= now) ?? TERM_ENDS[TERM_ENDS.length - 1]
 }
+
+/** The start date of the term that contains `now`. */
+export function currentTermStart(now: Date = today()): Date {
+  let start = TERM_STARTS[0]
+  for (const t of TERM_STARTS) if (t <= now) start = t
+  return start
+}
+
+export const TERM_STARTS = [
+  '2026-12-01',
+  '2027-06-01',
+  '2027-12-01',
+  '2028-06-01',
+  '2028-12-01',
+  '2029-06-01',
+  '2029-12-01'
+].map(fromISO)
+
+/** Term number on the WGU record: Dec 2026 is this student's third term. */
+const FIRST_TERM_NUMBER = 3
+
+function termIndex(now: Date): number {
+  let i = 0
+  TERM_STARTS.forEach((t, j) => {
+    if (now >= t) i = j
+  })
+  return i
+}
+
+export const termNumber = (now: Date): number => FIRST_TERM_NUMBER + termIndex(now)
+export const termWeek = (now: Date): number =>
+  Math.floor(differenceInCalendarDays(now, TERM_STARTS[termIndex(now)]) / 7) + 1

@@ -1,4 +1,6 @@
 import { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
+import { motion } from 'motion/react'
+import type { LucideIcon } from 'lucide-react'
 import { Assessment, Phase, PHASE_LABELS, Tier, TIER_LABELS } from '../lib/types'
 import { cx } from '../lib/cx'
 
@@ -126,4 +128,76 @@ export function Ring({
 
 export function Label({ children }: { children: ReactNode }): React.JSX.Element {
   return <div className="mb-1.5 text-[11px] uppercase tracking-[0.14em] text-fog">{children}</div>
+}
+
+export interface SegmentOption<T extends string> {
+  id: T
+  label: string
+  icon?: LucideIcon
+  title?: string
+  /** Shows a small green dot, e.g. for the suggested option. */
+  dot?: boolean
+}
+
+/** Endel-style pill switch: the selected option sits on a white pill that slides between options. */
+export function Segmented<T extends string>({
+  id,
+  options,
+  value,
+  onChange,
+  size = 'md',
+  stretch = false,
+  className
+}: {
+  /** Unique per instance so the sliding pill animates within this control only. */
+  id: string
+  options: SegmentOption<T>[]
+  value: T
+  onChange: (v: T) => void
+  size?: 'sm' | 'md'
+  stretch?: boolean
+  className?: string
+}): React.JSX.Element {
+  return (
+    <div
+      role="radiogroup"
+      className={cx(
+        'flex rounded-full border border-white/10 bg-black p-1',
+        size === 'sm' ? 'text-xs' : 'text-[13px]',
+        className
+      )}
+    >
+      {options.map((o) => {
+        const on = o.id === value
+        return (
+          <button
+            key={o.id}
+            role="radio"
+            aria-checked={on}
+            title={o.title}
+            onClick={() => onChange(o.id)}
+            className={cx(
+              'relative flex cursor-pointer items-center justify-center gap-1.5 rounded-full transition-colors duration-300',
+              size === 'sm' ? 'px-3 py-1' : 'px-4 py-1.5',
+              stretch && 'flex-1',
+              on ? 'font-semibold text-black' : 'text-mist hover:text-sage-100'
+            )}
+          >
+            {on && (
+              <motion.span
+                layoutId={`seg-${id}`}
+                className="absolute inset-0 rounded-full bg-white"
+                transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+              />
+            )}
+            {o.icon && <o.icon size={size === 'sm' ? 12 : 14} className="relative" />}
+            <span className="relative">{o.label}</span>
+            {o.dot && !on && (
+              <span className="absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full bg-moss-400" />
+            )}
+          </button>
+        )
+      })}
+    </div>
+  )
 }

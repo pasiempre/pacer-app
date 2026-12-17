@@ -1,37 +1,20 @@
 import { AnimatePresence, motion } from 'motion/react'
-import {
-  Activity,
-  AlertTriangle,
-  ArrowRight,
-  BellRing,
-  ExternalLink,
-  Leaf,
-  Play,
-  X
-} from 'lucide-react'
+import { ArrowRight, ExternalLink, Moon, Play, X } from 'lucide-react'
 import { useStore } from '../store'
-import { AlertTone, PacerAlert } from '../lib/alerts'
-import { Button } from './ui'
+import { PacerAlert } from '../lib/alerts'
 import { cx } from '../lib/cx'
 
-const TONE: Record<AlertTone, { ring: string; icon: React.JSX.Element }> = {
-  calm: {
-    ring: 'border-white/10 bg-white/[0.03]',
-    icon: <Leaf size={16} className="text-moss-300" />
-  },
-  nudge: {
-    ring: 'border-honey/25 bg-honey/[0.04]',
-    icon: <BellRing size={16} className="text-honey" />
-  },
-  urgent: {
-    ring: 'border-clay/30 bg-clay/[0.05]',
-    icon: <AlertTriangle size={16} className="text-clay" />
-  }
-}
-
 export function AlertsStrip({ alerts }: { alerts: PacerAlert[] }): React.JSX.Element | null {
-  const { dismiss, startCourse, openCourse, data, markMentorAsked, setFocusOpen, setView } =
-    useStore()
+  const {
+    dismiss,
+    startCourse,
+    openCourse,
+    data,
+    markMentorAsked,
+    setFocusOpen,
+    setView,
+    setRestDay
+  } = useStore()
 
   const close = (a: PacerAlert): void => {
     if (a.key.startsWith('pa-submitted:')) markMentorAsked(a.key.split(':')[1])
@@ -44,94 +27,110 @@ export function AlertsStrip({ alerts }: { alerts: PacerAlert[] }): React.JSX.Ele
     startCourse(code)
   }
 
+  // Every action reads as the same quiet text button, so a notice looks like the rest of Today.
+  const link =
+    'cursor-pointer text-xs text-sage-200 underline-offset-4 transition-colors hover:text-sage-100 hover:underline'
+
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       <AnimatePresence initial={false}>
         {alerts.map((a) => (
           <motion.div
             key={a.key}
             layout
-            initial={{ opacity: 0, y: -8 }}
+            initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98 }}
-            transition={{ duration: 0.5 }}
-            className={cx('rounded-2xl border p-4', TONE[a.tone].ring)}
+            exit={{ opacity: 0, scale: 0.99 }}
+            transition={{ duration: 0.45 }}
+            className="glass flex items-start gap-4 rounded-2xl px-5 py-3.5"
           >
-            <div className="flex items-start gap-3">
-              <div className="mt-0.5">{TONE[a.tone].icon}</div>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-sage-100">{a.title}</div>
-                <div className="mt-1 text-[13px] leading-relaxed text-mist">{a.body}</div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {a.actions.map((act) => {
-                    if (act.kind === 'open-url')
-                      return (
-                        <Button
-                          key={act.url}
-                          onClick={() => window.api.openExternal(act.url)}
-                          className="py-1.5 text-xs"
-                        >
-                          <ExternalLink size={13} /> {act.label}
-                        </Button>
-                      )
-                    if (act.kind === 'start-next')
-                      return (
-                        <Button
-                          key="start"
-                          variant="primary"
-                          onClick={() => startNext(act.code)}
-                          className="py-1.5 text-xs"
-                        >
-                          Start {act.code} <ArrowRight size={13} />
-                        </Button>
-                      )
-                    if (act.kind === 'start-focus')
-                      return (
-                        <Button
-                          key="focus"
-                          variant="primary"
-                          onClick={() => setFocusOpen(true)}
-                          className="py-1.5 text-xs"
-                        >
-                          <Play size={13} /> Start a focus block
-                        </Button>
-                      )
-                    if (act.kind === 'open-insights')
-                      return (
-                        <Button
-                          key="insights"
-                          variant="primary"
-                          onClick={() => setView('insights')}
-                          className="py-1.5 text-xs"
-                        >
-                          <Activity size={13} /> Open insights
-                        </Button>
-                      )
-                    return (
-                      <Button
-                        key="open"
-                        onClick={() => openCourse(act.code)}
-                        className="py-1.5 text-xs"
-                      >
-                        Open {act.code}
-                      </Button>
-                    )
-                  })}
-                  {a.key.startsWith('pa-submitted:') && (
-                    <Button variant="ghost" onClick={() => close(a)} className="py-1.5 text-xs">
-                      I&apos;ve asked my mentor
-                    </Button>
-                  )}
-                </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2.5">
+                {a.tone === 'urgent' && (
+                  <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-clay/80" />
+                )}
+                <span className="text-sm font-medium text-sage-100">{a.title}</span>
               </div>
-              <button
-                onClick={() => close(a)}
-                className="cursor-pointer rounded-lg p-1 text-fog hover:bg-white/5 hover:text-sage-100"
-                title="Dismiss"
-              >
-                <X size={14} />
-              </button>
+              <div className="mt-1 text-[13px] leading-relaxed text-mist">{a.body}</div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2">
+                {a.actions.map((act) => {
+                  if (act.kind === 'open-url')
+                    return (
+                      <button
+                        key={act.url}
+                        onClick={() => window.api.openExternal(act.url)}
+                        className={cx(link, 'inline-flex items-center gap-1.5')}
+                      >
+                        <ExternalLink size={13} /> {act.label}
+                      </button>
+                    )
+                  if (act.kind === 'start-next')
+                    return (
+                      <button
+                        key="start"
+                        onClick={() => startNext(act.code)}
+                        className={cx(link, 'inline-flex items-center gap-1.5')}
+                      >
+                        Start {act.code} <ArrowRight size={13} />
+                      </button>
+                    )
+                  if (act.kind === 'start-focus')
+                    return (
+                      <button
+                        key="focus"
+                        onClick={() => {
+                          const s = useStore.getState()
+                          setFocusOpen(true, 'focus')
+                          if (s.timer.status === 'idle') s.startTimer()
+                          else if (s.timer.status === 'paused') s.resumeTimer()
+                        }}
+                        className={cx(link, 'inline-flex items-center gap-1.5')}
+                      >
+                        <Play size={13} />{' '}
+                        {useStore.getState().timer.status === 'idle'
+                          ? 'Start a focus block'
+                          : 'Return to timer'}
+                      </button>
+                    )
+                  if (act.kind === 'mark-rest')
+                    return (
+                      <button
+                        key="rest"
+                        onClick={() => {
+                          setRestDay(act.iso, true)
+                          dismiss(a.key)
+                        }}
+                        className={cx(link, 'inline-flex items-center gap-1.5')}
+                      >
+                        <Moon size={13} /> {act.label}
+                      </button>
+                    )
+                  if (act.kind === 'open-insights')
+                    return (
+                      <button key="insights" onClick={() => setView('insights')} className={link}>
+                        Open insights
+                      </button>
+                    )
+                  return (
+                    <button key="open" onClick={() => openCourse(act.code)} className={link}>
+                      Open {act.code}
+                    </button>
+                  )
+                })}
+                {a.key.startsWith('pa-submitted:') && (
+                  <button onClick={() => close(a)} className={cx(link, 'text-fog')}>
+                    I&apos;ve asked my mentor
+                  </button>
+                )}
+              </div>
             </div>
+            <button
+              onClick={() => close(a)}
+              className="-mr-1 shrink-0 cursor-pointer rounded-lg p-1 text-fog transition-colors hover:bg-white/5 hover:text-sage-100"
+              title="Dismiss"
+            >
+              <X size={14} />
+            </button>
           </motion.div>
         ))}
       </AnimatePresence>

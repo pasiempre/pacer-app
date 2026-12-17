@@ -1,13 +1,22 @@
+import { Personalize } from '../components/Personalize'
 import { useState } from 'react'
 import { Download, FolderOpen, RefreshCw } from 'lucide-react'
 import { useStore } from '../store'
 import { useProjection } from '../hooks'
-import { seedData } from '../lib/seed'
+
 import { fetchPlaylist, playlistId } from '../lib/youtube'
 import { cx } from '../lib/cx'
 import { CHRONOTYPE_LABELS } from '../lib/energy'
-import { Chronotype } from '../lib/types'
-import { Button, Card, Label } from '../components/ui'
+import { Chronotype, HomeView } from '../lib/types'
+
+const HOME_VIEW_LABELS: Record<HomeView, string> = {
+  all: 'All',
+  education: 'Study',
+  workouts: 'Workouts',
+  nutrition: 'Nutrition',
+  reading: 'Reading'
+}
+import { Button, Card, Label, Segmented } from '../components/ui'
 
 function Slider({
   label,
@@ -39,7 +48,7 @@ function Slider({
         max={max}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[var(--color-moss-400)]"
+        className="w-full accent-white"
       />
     </div>
   )
@@ -68,12 +77,12 @@ function Toggle({
       <div
         className={cx(
           'relative h-6 w-11 rounded-full transition-colors',
-          value ? 'bg-sage-100/90' : 'bg-white/10'
+          value ? 'bg-moss-400' : 'bg-white/15'
         )}
       >
         <div
           className={cx(
-            'absolute top-0.5 h-5 w-5 rounded-full bg-sage-100 shadow transition-all duration-300',
+            'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all duration-300',
             value ? 'left-[22px]' : 'left-0.5'
           )}
         />
@@ -193,6 +202,72 @@ export function SettingsView(): React.JSX.Element {
 
       <div className="flex flex-col gap-6">
         <Card className="space-y-6 p-6">
+          <Label>Desktop</Label>
+          <label className="flex justify-between">
+            Menu bar
+            <select
+              className="field"
+              value={s.trayView ?? 'auto'}
+              onChange={(e) => updateSettings({ trayView: e.target.value as typeof s.trayView })}
+            >
+              {[
+                'Automatic · timer or goal',
+                'Today',
+                'Week',
+                'Remaining today',
+                'Course',
+                'Icon only'
+              ].map((name, i) => (
+                <option
+                  key={name}
+                  value={['auto', 'today', 'week', 'remaining', 'course', 'icon'][i]}
+                >
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="text-xs text-mist">
+            ⌘/Ctrl + 1 full · 2 compact · 3 mini · Ctrl + Alt + Space toggles the timer
+          </p>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={!!s.muteAlerts}
+              onChange={(e) => updateSettings({ muteAlerts: e.target.checked })}
+            />{' '}
+            Mute reminders
+          </label>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={!!s.muteTimers}
+              onChange={(e) => updateSettings({ muteTimers: e.target.checked })}
+            />{' '}
+            Mute timer notifications
+          </label>
+          <div className="flex items-center gap-3">
+            Quiet hours{' '}
+            {(['quietStart', 'quietEnd'] as const).map((k) => (
+              <select
+                className="field"
+                aria-label={k}
+                key={k}
+                value={s[k] ?? 0}
+                onChange={(e) => updateSettings({ [k]: Number(e.target.value) })}
+              >
+                {Array.from({ length: 24 }, (_, i) => (
+                  <option key={i} value={i}>
+                    {i}:00
+                  </option>
+                ))}
+              </select>
+            ))}
+            {s.quietStart === s.quietEnd || !(s.quietStart || s.quietEnd) ? 'Off' : ''}
+          </div>
+        </Card>
+        <Personalize />
+        <Card className="space-y-6 p-6">
           <Label>Study rhythm</Label>
           <Slider
             label="Hours per week"
@@ -246,24 +321,38 @@ export function SettingsView(): React.JSX.Element {
           </div>
           <div>
             <div className="mb-2 text-sm text-sage-200">Your energy rhythm</div>
-            <div className="flex gap-1 rounded-full border border-white/10 p-1">
-              {(Object.keys(CHRONOTYPE_LABELS) as Chronotype[]).map((c) => (
-                <button
-                  key={c}
-                  onClick={() => updateSettings({ chronotype: c })}
-                  className={cx(
-                    'flex-1 cursor-pointer rounded-full py-1.5 text-[13px] transition-colors',
-                    s.chronotype === c
-                      ? 'bg-white font-semibold text-black'
-                      : 'text-mist hover:text-sage-100'
-                  )}
-                >
-                  {CHRONOTYPE_LABELS[c]}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              id="chronotype"
+              stretch
+              value={s.chronotype}
+              onChange={(c) => updateSettings({ chronotype: c })}
+              options={(Object.keys(CHRONOTYPE_LABELS) as Chronotype[]).map((c) => ({
+                id: c,
+                label: CHRONOTYPE_LABELS[c]
+              }))}
+            />
             <div className="mt-2 text-xs text-fog">
               Shifts the daily energy curve that suggests Focus, Review or Recharge.
+            </div>
+          </div>
+        </Card>
+
+        <Card className="space-y-4 p-6">
+          <Label>Today</Label>
+          <div>
+            <div className="mb-2 text-sm text-sage-200">Opens on</div>
+            <Segmented
+              id="home-default"
+              stretch
+              value={s.homeView}
+              onChange={(v) => updateSettings({ homeView: v })}
+              options={(Object.keys(HOME_VIEW_LABELS) as HomeView[]).map((v) => ({
+                id: v,
+                label: HOME_VIEW_LABELS[v]
+              }))}
+            />
+            <div className="mt-2 text-xs text-fog">
+              Which section the Today screen shows first — study, workouts, nutrition, or all three.
             </div>
           </div>
         </Card>
@@ -352,8 +441,14 @@ export function SettingsView(): React.JSX.Element {
             <span className="text-[11px] text-fog">CUs earned before</span>
             <input
               type="number"
-              value={s.cusBefore}
-              onChange={(e) => updateSettings({ cusBefore: Number(e.target.value) || 0 })}
+              min={0}
+              max={s.totalCus}
+              defaultValue={s.cusBefore}
+              onBlur={(e) => {
+                if (e.target.value && e.target.validity.valid)
+                  updateSettings({ cusBefore: Number(e.target.value) })
+                else e.target.value = String(s.cusBefore)
+              }}
               className="field text-sm"
             />
           </label>
@@ -361,8 +456,13 @@ export function SettingsView(): React.JSX.Element {
             <span className="text-[11px] text-fog">Total CUs</span>
             <input
               type="number"
-              value={s.totalCus}
-              onChange={(e) => updateSettings({ totalCus: Number(e.target.value) || 0 })}
+              min={Math.max(1, s.cusBefore)}
+              defaultValue={s.totalCus}
+              onBlur={(e) => {
+                if (e.target.value && e.target.validity.valid)
+                  updateSettings({ totalCus: Number(e.target.value) })
+                else e.target.value = String(s.totalCus)
+              }}
               className="field text-sm"
             />
           </label>
@@ -386,7 +486,7 @@ export function SettingsView(): React.JSX.Element {
                 <Button
                   variant="danger"
                   onClick={() => {
-                    useStore.setState({ data: seedData() })
+                    useStore.getState().resetPlan()
                     setConfirmReset(false)
                   }}
                 >

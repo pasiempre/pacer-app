@@ -25,6 +25,9 @@ export interface SavedLink {
 }
 
 export interface StudySession {
+  blockId?: string
+  energy?: number
+  reflection?: string
   id: string
   code: string | null
   /** Local date the session counts toward. */
@@ -73,9 +76,62 @@ export interface Course {
   tips: string
   gemUrl: string
   notebookUrl: string
+  /** How many calendar days this class should take. Overrides the budget-hours estimate when set. */
+  durationDays?: number
+  /** Cohort / course-of-study call link and when it meets. */
+  cohortUrl?: string
+  cohortMeeting?: string
+  /** True for a class the user added themselves, so migrations never try to reseed it. */
+  custom?: boolean
+  /** Short daily takeaways written in Focus. */
+  takeaways?: Takeaway[]
 }
 
 export interface Settings {
+  replacements?: Partial<Record<AmbientSound, AmbientSound>>
+  weeklyPages?: number
+  fastStarted?: number
+  fastGoalHours?: number
+  inbox?: boolean
+  processed?: string[]
+  layer?: AmbientSound
+  layerLevel?: number
+  breakSound?: AmbientSound
+  evolving?: boolean
+  pulse?: boolean
+  minimal?: boolean
+  openPlaylist?: boolean
+  scenes?: {
+    name: string
+    playlist: string
+    options: Pick<
+      Settings,
+      | 'ambientSound'
+      | 'ambientVolume'
+      | 'layer'
+      | 'layerLevel'
+      | 'breakSound'
+      | 'breathPattern'
+      | 'evolving'
+      | 'pulse'
+      | 'minimal'
+      | 'openPlaylist'
+    >
+  }[]
+  recall?: Record<string, { prompt: string; due: string }>
+  journal?: { id: string; date: string; text: string; code?: string }[]
+  targetFinish?: string
+  plans?: Record<string, number>
+  reviews?: Record<string, string>
+  workoutGoal?: number
+  breathGoal?: number
+  hideCards?: string[]
+  routines?: { name: string; sets: ExerciseSet[]; groups: MuscleGroup[] }[]
+  trayView?: 'auto' | 'today' | 'week' | 'remaining' | 'course' | 'icon'
+  quietStart?: number
+  quietEnd?: number
+  muteAlerts?: boolean
+  muteTimers?: boolean
   programStart: string
   weeklyHours: number
   studyDaysPerWeek: number
@@ -88,15 +144,107 @@ export interface Settings {
   showInDock: boolean
   ambientVolume: number
   ambientSound: AmbientSound
+  breathPattern: BreathPattern
   chronotype: Chronotype
   icloudBackup: boolean
   /** Hour (0–23) for the evening check-in notification; null turns it off. */
   checkInHour: number | null
+  /** Which section of Today opens by default. */
+  homeView: HomeView
+  macroTargets: MacroTargets
 }
 
 export type Chronotype = 'lark' | 'bear' | 'owl'
 
-export type AmbientSound = 'off' | 'forest' | 'rain' | 'drone'
+export type AmbientSound =
+  | `local:${string}`
+  | 'birds'
+  | 'coffee-shop'
+  | 'fireplace'
+  | 'summer-night'
+  | 'stream'
+  | 'wind'
+  | 'off'
+  | 'forest'
+  | 'rain'
+  | 'drone'
+  | 'ocean'
+  | 'cafe'
+  | 'fire'
+  | 'night'
+
+export type BreathPattern = 'box' | '478' | 'wimhof'
+
+export interface BreathSession {
+  id: string
+  date: string
+  pattern: BreathPattern
+  minutes: number
+  /** Rounds completed, for Wim Hof. */
+  rounds?: number
+}
+
+export type HomeView = 'reading' | 'all' | 'education' | 'workouts' | 'nutrition'
+
+export interface MacroTargets {
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+}
+
+export interface Meal {
+  id: string
+  name: string
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+}
+
+export interface NutritionEntry {
+  source?: 'scan' | 'manual' | 'repeat' | 'Cronometer'
+  id: string
+  name: string
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+  /** A cheat meal or snack outside the plan. */
+  cheat?: boolean
+}
+
+export interface ExerciseSet {
+  id: string
+  name: string
+  reps: number
+  weight: number
+  unit: 'lb' | 'kg'
+}
+export interface WorkoutMeta {
+  sets?: ExerciseSet[]
+  source?: 'scan' | 'manual'
+  calories?: number
+  minutes?: number
+  note?: string
+}
+
+export interface Book {
+  readingLog?: Record<string, number>
+  finishBy?: string
+  id: string
+  title: string
+  author?: string
+  status: 'queued' | 'reading' | 'done'
+  pages?: number
+  page?: number
+}
+
+export interface Takeaway {
+  id: string
+  date: string
+  text: string
+}
 
 export interface YouTubeSettings {
   playlistUrl: string
@@ -108,6 +256,7 @@ export interface YouTubeSettings {
 }
 
 export interface AppData {
+  measurements?: Record<string, import('./imports').Measurement>
   version: 1
   courses: Course[]
   settings: Settings
@@ -118,6 +267,16 @@ export interface AppData {
   history: ProjectionSnapshot[]
   /** Date -> muscle groups trained that day. */
   workouts: Record<string, MuscleGroup[]>
+  /** Date -> minutes and a note for that day's training. */
+  workoutMeta: Record<string, WorkoutMeta>
+  /** Breathing / Recharge sessions, kept off the study total. */
+  breathing: BreathSession[]
+  /** Saved meals you repeat. */
+  meals: Meal[]
+  /** Date -> what you ate that day. */
+  nutrition: Record<string, NutritionEntry[]>
+  /** Optional reading list. */
+  books: Book[]
 }
 
 export const MUSCLE_GROUPS = [

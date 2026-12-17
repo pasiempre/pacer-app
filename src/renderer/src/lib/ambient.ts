@@ -2,11 +2,18 @@ import { AmbientSound } from './types'
 
 /** Generative soundscapes built from noise and slow oscillators, so there's nothing to license or download. */
 class AmbientEngine {
+  readonly recordings = new Map<string, string>()
+  onFailure?: (sound: AmbientSound) => void
+  private currentUrl?: string
+  private nextUrl?: string
+  private media?: HTMLAudioElement
   private ctx: AudioContext | null = null
   private master: GainNode | null = null
   private nodes: AudioNode[] = []
   private sources: (AudioScheduledSourceNode | OscillatorNode)[] = []
   private current: AmbientSound = 'off'
+  private pending?: ReturnType<typeof setTimeout>
+  private target?: AmbientSound
   private volume = 0.4
 
   private ensure(): AudioContext {
@@ -14,7 +21,12 @@ class AmbientEngine {
       this.ctx = new AudioContext()
       this.master = this.ctx.createGain()
       this.master.gain.value = 0
-      this.master.connect(this.ctx.destination)
+      const limiter = this.ctx.createDynamicsCompressor()
+      limiter.threshold.value = -12
+      limiter.ratio.value = 16
+      limiter.attack.value = 0.003
+      limiter.release.value = 0.35
+      this.master.connect(limiter).connect(this.ctx.destination)
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume()
     return this.ctx
@@ -69,6 +81,30 @@ class AmbientEngine {
   private build(kind: AmbientSound): void {
     const ctx = this.ensure()
     const out = this.master!
+    const url = this.recordings.get(kind)
+    if (url) {
+      const media = new Audio(url)
+      this.media = media
+      media.loop = true
+      const src = ctx.createMediaElementSource(media)
+      const trim = ctx.createGain()
+      // RMS varies by almost 10x. Leave headroom for crests, especially fire crackles.
+      const gain: Partial<Record<AmbientSound, number>> = {
+        'coffee-shop': 0.55,
+        birds: 2.1,
+        stream: 4,
+        fireplace: 1.85,
+        'summer-night': 1.35,
+        wind: 0.9
+      }
+      trim.gain.value = gain[kind] ?? 0.55
+      src.connect(trim).connect(out)
+      this.nodes.push(src, trim)
+      void media.play().catch(() => {
+        if (this.media === media) this.onFailure?.(kind)
+      })
+      return
+    }
 
     if (kind === 'forest') {
       const wind = this.noise(ctx, 'brown')
@@ -119,6 +155,107 @@ class AmbientEngine {
       rumble.start()
     }
 
+    if (kind === 'ocean') {
+      // Brown-noise surf that swells and recedes like slow waves.
+      const surf = this.noise(ctx, 'brown')
+      const lp = ctx.createBiquadFilter()
+      lp.type = 'lowpass'
+      lp.frequency.value = 600
+      this.lfo(ctx, lp.frequency, 0.09, 350)
+      const g = ctx.createGain()
+      g.gain.value = 0.55
+      this.lfo(ctx, g.gain, 0.1, 0.4)
+      surf.connect(lp).connect(g).connect(out)
+
+      const foam = this.noise(ctx, 'pink')
+      const hp = ctx.createBiquadFilter()
+      hp.type = 'highpass'
+      hp.frequency.value = 1800
+      const fg = ctx.createGain()
+      fg.gain.value = 0.05
+      this.lfo(ctx, fg.gain, 0.1, 0.05)
+      foam.connect(hp).connect(fg).connect(out)
+      this.nodes.push(lp, g, hp, fg)
+      surf.start()
+      foam.start()
+    }
+
+    if (kind === 'cafe') {
+      // A low murmur of voices plus a faint room rumble.
+      const murmur = this.noise(ctx, 'pink')
+      const bp = ctx.createBiquadFilter()
+      bp.type = 'bandpass'
+      bp.frequency.value = 650
+      bp.Q.value = 0.8
+      this.lfo(ctx, bp.frequency, 0.22, 180)
+      const g = ctx.createGain()
+      g.gain.value = 0.3
+      this.lfo(ctx, g.gain, 0.3, 0.12)
+      murmur.connect(bp).connect(g).connect(out)
+
+      const room = this.noise(ctx, 'brown')
+      const rl = ctx.createBiquadFilter()
+      rl.type = 'lowpass'
+      rl.frequency.value = 220
+      const rg = ctx.createGain()
+      rg.gain.value = 0.25
+      room.connect(rl).connect(rg).connect(out)
+      this.nodes.push(bp, g, rl, rg)
+      murmur.start()
+      room.start()
+    }
+
+    if (kind === 'fire') {
+      // Low embers with a flickering crackle on top.
+      const embers = this.noise(ctx, 'brown')
+      const el = ctx.createBiquadFilter()
+      el.type = 'lowpass'
+      el.frequency.value = 300
+      const eg = ctx.createGain()
+      eg.gain.value = 0.5
+      this.lfo(ctx, eg.gain, 0.18, 0.15)
+      embers.connect(el).connect(eg).connect(out)
+
+      const crackle = this.noise(ctx, 'white')
+      const cb = ctx.createBiquadFilter()
+      cb.type = 'bandpass'
+      cb.frequency.value = 2600
+      cb.Q.value = 0.5
+      const cg = ctx.createGain()
+      cg.gain.value = 0.04
+      this.lfo(ctx, cg.gain, 1.7, 0.045)
+      this.lfo(ctx, cg.gain, 3.3, 0.03)
+      crackle.connect(cb).connect(cg).connect(out)
+      this.nodes.push(el, eg, cb, cg)
+      embers.start()
+      crackle.start()
+    }
+
+    if (kind === 'night') {
+      // Still night air with a slow cricket shimmer.
+      const air = this.noise(ctx, 'brown')
+      const al = ctx.createBiquadFilter()
+      al.type = 'lowpass'
+      al.frequency.value = 240
+      const ag = ctx.createGain()
+      ag.gain.value = 0.4
+      this.lfo(ctx, ag.gain, 0.06, 0.1)
+      air.connect(al).connect(ag).connect(out)
+
+      const crickets = this.noise(ctx, 'pink')
+      const cb = ctx.createBiquadFilter()
+      cb.type = 'bandpass'
+      cb.frequency.value = 4800
+      cb.Q.value = 3
+      const cg = ctx.createGain()
+      cg.gain.value = 0.03
+      this.lfo(ctx, cg.gain, 0.9, 0.028)
+      crickets.connect(cb).connect(cg).connect(out)
+      this.nodes.push(al, ag, cb, cg)
+      air.start()
+      crickets.start()
+    }
+
     if (kind === 'drone') {
       // A soft open chord in A, each voice breathing at its own slow rate.
       const freqs = [110, 164.81, 220, 277.18, 329.63]
@@ -151,6 +288,12 @@ class AmbientEngine {
   }
 
   private teardown(): void {
+    if (this.media) {
+      this.media.pause()
+      this.media.removeAttribute('src')
+      this.media.load()
+      this.media = undefined
+    }
     for (const s of this.sources) {
       try {
         s.stop()
@@ -166,32 +309,46 @@ class AmbientEngine {
 
   play(kind: AmbientSound, volume: number): void {
     this.volume = volume
-    if (kind === this.current) {
+    const url = this.recordings.get(kind)
+    if (this.target === kind && url === this.nextUrl) return
+    this.nextUrl = url
+    clearTimeout(this.pending)
+    this.target = undefined
+    if (kind === this.current && url === this.currentUrl) {
       this.setVolume(volume)
       return
     }
     const ctx = this.ensure()
     const g = this.master!.gain
-    g.cancelScheduledValues(ctx.currentTime)
-    g.setTargetAtTime(0, ctx.currentTime, 0.4)
+    g.cancelAndHoldAtTime(ctx.currentTime)
+    g.linearRampToValueAtTime(0, ctx.currentTime + 0.65)
     const next = kind
-    setTimeout(
+    this.target = kind
+    this.pending = setTimeout(
       () => {
+        this.target = undefined
+        g.cancelScheduledValues(ctx.currentTime)
+        g.setValueAtTime(0, ctx.currentTime)
         this.teardown()
+        this.currentUrl = url
         this.current = next
         if (next === 'off') return
         this.build(next)
-        g.cancelScheduledValues(ctx.currentTime)
-        g.setTargetAtTime(this.volume, ctx.currentTime, 1.2)
+        g.setTargetAtTime(this.volume, ctx.currentTime, 1.5)
       },
-      this.current === 'off' ? 0 : 900
+      this.current === 'off' ? 0 : 720
     )
   }
 
   setVolume(volume: number): void {
     this.volume = volume
     if (!this.ctx || !this.master || this.current === 'off') return
-    this.master.gain.setTargetAtTime(volume, this.ctx.currentTime, 0.3)
+    this.master.gain.cancelAndHoldAtTime(this.ctx.currentTime)
+    this.master.gain.setTargetAtTime(
+      volume,
+      this.ctx.currentTime,
+      volume > this.master.gain.value ? 1.1 : 0.4
+    )
   }
 
   stop(): void {
@@ -200,3 +357,4 @@ class AmbientEngine {
 }
 
 export const ambient = new AmbientEngine()
+export const layer = new AmbientEngine()

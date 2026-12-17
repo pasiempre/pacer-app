@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   BookOpenText,
@@ -29,6 +29,9 @@ import {
 import { AssessmentPill, Button, Label, Ring, TierPill } from './ui'
 import { cx } from '../lib/cx'
 import { PhaseActions, PhaseStepper } from './PhaseControls'
+import { sectionProgress } from '../lib/pace'
+import { ScanButton } from './ScanButton'
+import { parseSections } from '../lib/parse'
 
 type Tab = 'plan' | 'rubric' | 'notes' | 'cards' | 'ai' | 'setup'
 
@@ -111,30 +114,46 @@ function Checklist({
             rows={5}
             className="field resize-none text-sm"
           />
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <Button variant="primary" onClick={add} className="py-1.5 text-xs">
               Add
             </Button>
             <Button variant="ghost" onClick={() => setAdding(false)} className="py-1.5 text-xs">
               Cancel
             </Button>
+            <ScanButton
+              label="Scan from screenshot"
+              onText={(t) =>
+                setDraft((d) => [d.trim(), parseSections(t).join('\n')].filter(Boolean).join('\n'))
+              }
+            />
           </div>
         </div>
       ) : (
-        <Button variant="ghost" onClick={() => setAdding(true)} className="mt-1 py-1.5 text-xs">
-          <Plus size={13} /> Add {kind === 'rubric' ? 'rubric items' : 'sections'}
-        </Button>
+        <div className="mt-1 flex items-center gap-2">
+          <Button variant="ghost" onClick={() => setAdding(true)} className="py-1.5 text-xs">
+            <Plus size={13} /> Add {kind === 'rubric' ? 'rubric items' : 'sections'}
+          </Button>
+          <ScanButton
+            label="Scan"
+            onText={(t) => {
+              const titles = parseSections(t)
+              if (titles.length) addItems(course.code, kind, titles)
+            }}
+          />
+        </div>
       )}
     </div>
   )
 }
 
 function PlanTab({ course }: { course: Course }): React.JSX.Element {
-  const { updateCourse, logMinutes } = useStore()
+  const { updateCourse, logMinutes, setSectionCount } = useStore()
   const p = useProjection()
   const h = useHours()
   const item = p.items[course.code]
   const logged = h.byCourse[course.code] ?? 0
+  const linked = useStore((s) => s.data.settings.journal)?.filter((x) => x.code === course.code)
 
   return (
     <div className="space-y-7">
@@ -149,6 +168,28 @@ function PlanTab({ course }: { course: Course }): React.JSX.Element {
       </div>
 
       <div>
+        {!!course.takeaways?.length && (
+          <details className="mb-4 text-sm">
+            <summary>Focus takeaways · {course.takeaways.length}</summary>
+            {[...course.takeaways].reverse().map((t) => (
+              <p key={t.id} className="mt-2 whitespace-pre-wrap break-words">
+                <span className="text-fog">{t.date} · </span>
+                {t.text}
+              </p>
+            ))}
+          </details>
+        )}
+        {!!linked?.length && (
+          <details className="mb-4 text-sm">
+            <summary>Journal · {linked.length}</summary>
+            {linked.map((x) => (
+              <p key={x.id} className="mt-2 whitespace-pre-wrap break-words">
+                <span className="text-mist">{x.date} · </span>
+                {x.text}
+              </p>
+            ))}
+          </details>
+        )}
         <Label>Hours</Label>
         <div className="flex items-center gap-4">
           <div className="flex-1">
@@ -192,7 +233,21 @@ function PlanTab({ course }: { course: Course }): React.JSX.Element {
       </div>
 
       <div>
-        <Label>Sections</Label>
+        <div className="mb-1.5 flex items-center justify-between">
+          <Label>Sections</Label>
+          <label className="flex items-center gap-1.5 text-[11px] text-fog">
+            How many
+            <input
+              type="number"
+              min={0}
+              max={60}
+              value={course.sections.length}
+              onChange={(e) => setSectionCount(course.code, Number(e.target.value) || 0)}
+              className="field w-14 py-1 text-xs"
+              title="Set the number of sections. Names and checkmarks you've added are kept."
+            />
+          </label>
+        </div>
         <Checklist
           course={course}
           kind="sections"
@@ -584,6 +639,14 @@ function SetupTab({ course }: { course: Course }): React.JSX.Element {
   const { updateCourse, setTier } = useStore()
   return (
     <div className="space-y-5">
+      <label className="flex flex-col gap-1">
+        <span className="text-[11px] text-fog">Name</span>
+        <input
+          value={course.name}
+          onChange={(e) => updateCourse(course.code, { name: e.target.value })}
+          className="field py-1.5 text-xs"
+        />
+      </label>
       <div className="grid grid-cols-3 gap-3">
         <label className="flex flex-col gap-1">
           <span className="text-[11px] text-fog">Tier</span>
@@ -641,14 +704,67 @@ function SetupTab({ course }: { course: Course }): React.JSX.Element {
           value={course.passedAt}
           onChange={(v) => updateCourse(course.code, { passedAt: v })}
         />
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] text-fog">Length (days)</span>
+          <input
+            type="number"
+            min={1}
+            max={120}
+            placeholder="auto"
+            value={course.durationDays ?? ''}
+            onChange={(e) =>
+              updateCourse(course.code, {
+                durationDays: e.target.value ? Math.max(1, Number(e.target.value)) : undefined
+              })
+            }
+            className="field py-1.5 text-xs"
+            title="How many days this class should take. Leave blank to estimate from the budget hours."
+          />
+        </label>
       </div>
-      <Button
-        variant="ghost"
-        className="py-1.5 text-xs"
-        onClick={() => window.api.openExternal(course.wguUrl)}
-      >
-        <ExternalLink size={13} /> Open course on my.wgu.edu
-      </Button>
+
+      <div className="space-y-3 rounded-xl border border-white/[0.06] p-3">
+        <div className="text-[11px] tracking-[0.14em] text-fog uppercase">Cohort / course call</div>
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] text-fog">Link</span>
+          <input
+            value={course.cohortUrl ?? ''}
+            onChange={(e) => updateCourse(course.code, { cohortUrl: e.target.value || undefined })}
+            placeholder="https://…"
+            className="field py-1.5 text-xs"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] text-fog">Meets</span>
+          <input
+            value={course.cohortMeeting ?? ''}
+            onChange={(e) =>
+              updateCourse(course.code, { cohortMeeting: e.target.value || undefined })
+            }
+            placeholder="e.g. Tue 5pm CT"
+            className="field py-1.5 text-xs"
+          />
+        </label>
+        {course.cohortUrl && (
+          <Button
+            variant="ghost"
+            className="py-1.5 text-xs"
+            onClick={() => course.cohortUrl && window.api.openExternal(course.cohortUrl)}
+          >
+            <ExternalLink size={13} /> Join cohort call
+          </Button>
+        )}
+      </div>
+
+      {course.wguUrl && (
+        <Button
+          variant="ghost"
+          className="py-1.5 text-xs"
+          onClick={() => window.api.openExternal(course.wguUrl)}
+        >
+          <ExternalLink size={13} /> Open course on my.wgu.edu
+        </Button>
+      )}
     </div>
   )
 }
@@ -685,6 +801,35 @@ export function CourseDrawer(): React.JSX.Element {
         { id: 'setup', label: 'Setup' }
       ]
     : []
+  useEffect(() => {
+    if (!course?.code) return
+    const previous = document.activeElement as HTMLElement | null
+    const panel = document.querySelector<HTMLElement>('#course-panel')
+    panel?.focus()
+    const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') openCourse(null)
+      if (e.key !== 'Tab' || !panel) return
+      const items = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'button:enabled,input:enabled,textarea:enabled,select:enabled,a[href],summary'
+        )
+      ).filter((el) => el.offsetParent)
+      const first = items[0],
+        last = items.at(-1)
+      if (
+        (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) ||
+        (!e.shiftKey && document.activeElement === last)
+      ) {
+        e.preventDefault()
+        ;(e.shiftKey ? last : first)?.focus()
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('keydown', key)
+      previous?.focus()
+    }
+  }, [course?.code, openCourse])
   const activeTab = tabs.some((t) => t.id === tab) ? tab : 'plan'
 
   return (
@@ -701,6 +846,11 @@ export function CourseDrawer(): React.JSX.Element {
           />
           <motion.aside
             key="drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={course.name}
+            id="course-panel"
+            tabIndex={-1}
             initial={{ x: 40, opacity: 0 }}
             animate={{ x: 0, opacity: 1 }}
             exit={{ x: 40, opacity: 0 }}
@@ -708,16 +858,7 @@ export function CourseDrawer(): React.JSX.Element {
             className="fixed top-3 right-3 bottom-3 z-40 flex w-[580px] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-forest-900/95 shadow-2xl backdrop-blur-xl"
           >
             <div className="flex items-start gap-4 px-6 pt-6 pb-4">
-              <Ring
-                value={
-                  course.phase === 'passed'
-                    ? 1
-                    : course.sections.length
-                      ? course.sections.filter((s) => s.done).length / course.sections.length
-                      : 0
-                }
-                size={52}
-              >
+              <Ring value={sectionProgress(course)} size={52}>
                 {course.cus} CU
               </Ring>
               <div className="min-w-0 flex-1">

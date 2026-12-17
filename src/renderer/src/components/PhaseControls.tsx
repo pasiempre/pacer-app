@@ -33,7 +33,9 @@ export function PhaseStepper({ course }: { course: Course }): React.JSX.Element 
             >
               {s === 'ready'
                 ? course.assessment === 'OA'
-                  ? 'Exam booked'
+                  ? course.examAt
+                    ? 'Exam booked'
+                    : 'Ready to book'
                   : 'Ready to submit'
                 : PHASE_LABELS[s]}
             </span>
@@ -65,6 +67,11 @@ export function PhaseActions({
   course: Course
   compact?: boolean
 }): React.JSX.Element {
+  const other = useStore((s) =>
+    s.data.courses.find(
+      (c) => c.code !== course.code && ['studying', 'test_prep', 'ready'].includes(c.phase)
+    )
+  )
   const { startCourse, setPhase, passCourse, failAttempt, updateCourse } = useStore()
   const pass = (): void => {
     passCourse(course.code)
@@ -73,6 +80,7 @@ export function PhaseActions({
 
   switch (course.phase) {
     case 'not_started':
+      if (other) return <p>Finish or submit {other.code} to start this course.</p>
       return (
         <Button variant="primary" onClick={() => startCourse(course.code)}>
           <Play size={15} /> Start {course.code}
@@ -162,10 +170,21 @@ export function PhaseActions({
     case 'submitted':
       return (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-mist">
-            Submitted {course.submittedAt ? fmtLong(fromISO(course.submittedAt)) : ''} · grading
-            takes 2–3 days
-          </span>
+          {compact ? (
+            <span className="text-xs text-mist">
+              Submitted {course.submittedAt ? fmtLong(fromISO(course.submittedAt)) : ''} · grading
+              takes 2–3 days
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5 text-xs text-mist">
+              Submitted
+              <InlineDate
+                value={course.submittedAt}
+                onChange={(v) => updateCourse(course.code, { submittedAt: v })}
+              />
+              · grading takes 2–3 days
+            </span>
+          )}
           <Button variant="primary" onClick={pass}>
             <Check size={15} /> Passed
           </Button>
@@ -178,9 +197,20 @@ export function PhaseActions({
     case 'passed':
       return (
         <div className="flex items-center gap-3">
-          <span className="text-sm text-moss-300">
-            Passed {course.passedAt ? fmtLong(fromISO(course.passedAt)) : ''} · +{course.cus} CUs
-          </span>
+          {compact ? (
+            <span className="text-sm text-moss-300">
+              Passed {course.passedAt ? fmtLong(fromISO(course.passedAt)) : ''} · +{course.cus} CUs
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5 text-sm text-moss-300">
+              Passed
+              <InlineDate
+                value={course.passedAt}
+                onChange={(v) => updateCourse(course.code, { passedAt: v })}
+              />
+              · +{course.cus} CUs
+            </span>
+          )}
           {!compact && (
             <Button
               variant="ghost"
@@ -198,4 +228,23 @@ export function PhaseActions({
         </div>
       )
   }
+}
+
+/** A small date chip you can click to correct a passed or submitted day without digging into Setup. */
+function InlineDate({
+  value,
+  onChange
+}: {
+  value?: string
+  onChange: (v?: string) => void
+}): React.JSX.Element {
+  return (
+    <input
+      type="date"
+      value={value ? value.slice(0, 10) : ''}
+      onChange={(e) => onChange(e.target.value || undefined)}
+      className="field cursor-pointer rounded-md px-1.5 py-0.5 text-xs [color-scheme:dark]"
+      title="Set the exact day"
+    />
+  )
 }

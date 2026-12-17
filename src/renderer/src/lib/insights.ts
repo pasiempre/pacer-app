@@ -1,3 +1,4 @@
+import { trained } from './tracking'
 import { addDays, differenceInCalendarDays, format } from 'date-fns'
 import { AppData, ProjectionSnapshot } from './types'
 import { fromISO, toISODate } from './dates'
@@ -29,6 +30,14 @@ export interface WeekInsights {
   /** Positive means the projected graduation moved earlier during the week. */
   graduationShiftDays: number | null
   graduationNow: string | null
+  breathSessions: number
+  breathMinutes: number
+  workoutDays: number
+  workoutMinutes: number
+  workoutGroups: string[]
+  nutritionDays: number
+  avgCalories: number
+  cheatCount: number
 }
 
 function snapshotOnOrBefore(history: ProjectionSnapshot[], iso: string): ProjectionSnapshot | null {
@@ -39,6 +48,24 @@ function snapshotOnOrBefore(history: ProjectionSnapshot[], iso: string): Project
 
 export function weekInsights(data: AppData, start: Date, now: Date): WeekInsights {
   const { settings, sessions, courses, history } = data
+  const startIsoW = toISODate(start)
+  const endIsoW = toISODate(addDays(start, 6))
+  const inRange = (iso: string): boolean => iso >= startIsoW && iso <= endIsoW
+  const breath = (data.breathing ?? []).filter((b) => inRange(b.date))
+
+  const weekIsos = Array.from({ length: 7 }, (_, i) => toISODate(addDays(start, i)))
+  const workoutDays = weekIsos.filter((iso) => trained(data, iso)).length
+  const workoutMinutes = weekIsos.reduce((n, iso) => n + (data.workoutMeta?.[iso]?.minutes ?? 0), 0)
+  const workoutGroups = [...new Set(weekIsos.flatMap((iso) => data.workouts[iso] ?? []))]
+  const nutDays = weekIsos.filter((iso) => (data.nutrition?.[iso]?.length ?? 0) > 0)
+  const nutCals = nutDays.map((iso) =>
+    (data.nutrition[iso] ?? []).reduce((n, e) => n + e.calories, 0)
+  )
+  const avgCalories = nutCals.length ? nutCals.reduce((a, b) => a + b, 0) / nutCals.length : 0
+  const cheatCount = weekIsos.reduce(
+    (n, iso) => n + (data.nutrition?.[iso] ?? []).filter((e) => e.cheat).length,
+    0
+  )
   const end = addDays(start, 6)
   const startIso = toISODate(start)
   const endIso = toISODate(end)
@@ -102,7 +129,8 @@ export function weekInsights(data: AppData, start: Date, now: Date): WeekInsight
     target: settings.weeklyHours,
     dailyTarget: settings.weeklyHours / settings.studyDaysPerWeek,
     studyDays: days.filter((d) => d.hours > 0).length,
-    focusBlocks: inWeek.filter((s) => s.source === 'timer').length,
+    focusBlocks: new Set(inWeek.filter((s) => s.source === 'timer').map((s) => s.blockId ?? s.id))
+      .size,
     reviewHours: inWeek.filter((s) => s.kind === 'review').reduce((a, s) => a + s.minutes / 60, 0),
     byHour,
     bestHour,
@@ -117,8 +145,30 @@ export function weekInsights(data: AppData, start: Date, now: Date): WeekInsight
       .filter((s) => s.date >= prevStartIso && s.date < startIso)
       .reduce((a, s) => a + s.minutes / 60, 0),
     graduationShiftDays: shift,
-    graduationNow: last?.finish ?? null
+    graduationNow: last?.finish ?? null,
+    breathSessions: breath.length,
+    breathMinutes: breath.reduce((a, b) => a + b.minutes, 0),
+    workoutDays,
+    workoutMinutes,
+    workoutGroups,
+    nutritionDays: nutDays.length,
+    avgCalories,
+    cheatCount
   }
+}
+
+/** Consecutive days up to today with at least one breathing session (today doesn't break it). */
+export function breathingStreak(data: AppData, now: Date): number {
+  const days = new Set((data.breathing ?? []).map((b) => b.date))
+  const todayIso = toISODate(now)
+  let streak = 0
+  for (let d = now; ; d = addDays(d, -1)) {
+    const iso = toISODate(d)
+    if (days.has(iso)) streak++
+    else if (iso !== todayIso) break
+    if (streak > 400) break
+  }
+  return streak
 }
 
 export const fmtHourOfDay = (h: number): string =>

@@ -1,16 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Dumbbell, ExternalLink, Pause, Play, Power, Square } from 'lucide-react'
 import { TrayPanelData } from '../lib/trayPanel'
-import { FocusKind } from '../lib/energy'
+import { FOCUS_MODES } from '../lib/energy'
 import { fmtHours } from '../lib/hours'
 import { cx } from '../lib/cx'
 import { Ring } from './ui'
-
-const MODES: { id: FocusKind; label: string }[] = [
-  { id: 'focus', label: 'Focus' },
-  { id: 'review', label: 'Review' },
-  { id: 'recharge', label: 'Recharge' }
-]
 
 const act = (action: string): void => window.api.trayPanelAction(action)
 
@@ -118,7 +112,7 @@ export function TrayPanel(): React.JSX.Element {
               </button>
             </div>
             <div className="mt-3 flex gap-1.5">
-              {MODES.map((m) => (
+              {FOCUS_MODES.map((m) => (
                 <button
                   key={m.id}
                   onClick={() => act(`focus:${m.id}`)}

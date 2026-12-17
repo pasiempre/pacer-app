@@ -1,60 +1,42 @@
+import { BlockCheckIn } from './BlockCheckIn'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Check,
-  Music2,
+  Minimize2,
   Pause,
+  Pencil,
   Play,
   SkipForward,
   Square,
-  Volume2,
   X,
   MonitorPlay
 } from 'lucide-react'
 import { useStore } from '../store'
 import {
   fmtClock,
+  useDailyQuote,
   useEnergyPhase,
   useHours,
-  useProjection,
   useTimerRemaining,
   useToday
 } from '../hooks'
 import { activeCourse } from '../lib/pace'
-import { ambient } from '../lib/ambient'
-import { dailyLine } from '../lib/quotes'
+
 import { embedUrl, playlistId } from '../lib/youtube'
-import { fmtHours } from '../lib/hours'
+import { fmtHours, liveHours, liveLabel } from '../lib/hours'
 import { toISODate, todayISO } from '../lib/dates'
 import { sparkle } from '../lib/celebrate'
-import { BreathStep, boxBreath, FocusKind } from '../lib/energy'
-import { AmbientSound, Course } from '../lib/types'
+import { BREATH_EXERCISES, FOCUS_MODES, FocusKind } from '../lib/energy'
+import { BreathPattern, Course } from '../lib/types'
 import { cx } from '../lib/cx'
 import { FocusCanvas } from './FocusCanvas'
-import { Ring } from './ui'
-
-const SOUNDS: { id: AmbientSound; label: string }[] = [
-  { id: 'off', label: 'Off' },
-  { id: 'forest', label: 'Forest' },
-  { id: 'rain', label: 'Rain' },
-  { id: 'drone', label: 'Drift' }
-]
-
-const MODES: { id: FocusKind; label: string; blurb: string }[] = [
-  { id: 'focus', label: 'Focus', blurb: 'New material' },
-  { id: 'review', label: 'Review', blurb: 'Flashcards' },
-  { id: 'recharge', label: 'Recharge', blurb: 'Breathe' }
-]
+import { BreathGuide } from './BreathGuide'
+import { SoundMenu } from './SoundMenu'
+import { Ring, Segmented } from './ui'
 
 const WARMUP_MS = 3 * 60_000
 const COOLDOWN_MS = 3 * 60_000
-
-const BREATH_WORDS: Record<BreathStep, string> = {
-  in: 'Breathe in',
-  'hold-in': 'Hold',
-  out: 'Breathe out',
-  'hold-out': 'Hold'
-}
 
 function YouTubeCard(): React.JSX.Element {
   const { data, setView, setFocusOpen } = useStore()
@@ -124,25 +106,98 @@ function YouTubeCard(): React.JSX.Element {
   )
 }
 
-function BreathGuide(): React.JSX.Element {
-  const [step, setStep] = useState<BreathStep>(() => boxBreath(performance.now() / 1000).step)
-  useEffect(() => {
-    const id = setInterval(() => setStep(boxBreath(performance.now() / 1000).step), 200)
-    return () => clearInterval(id)
-  }, [])
+function RechargePanel({
+  pattern,
+  onPick,
+  running,
+  idle
+}: {
+  pattern: BreathPattern
+  onPick: (p: BreathPattern) => void
+  running: boolean
+  idle: boolean
+}): React.JSX.Element {
+  const current = BREATH_EXERCISES.find((e) => e.id === pattern) ?? BREATH_EXERCISES[0]
   return (
-    <AnimatePresence mode="wait">
-      <motion.div
-        key={step}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.6 }}
-        className="text-lg font-semibold tracking-tight text-sage-100/90"
+    <div className="flex flex-col items-center gap-4">
+      <Segmented
+        id="breath-pattern"
+        size="sm"
+        value={pattern}
+        onChange={onPick}
+        options={BREATH_EXERCISES.map((e) => ({ id: e.id, label: e.label }))}
+      />
+      <BreathGuide pattern={pattern} running={running} idle={idle} />
+      <div className="max-w-xs text-center text-[11px] leading-relaxed text-sage-200/45">
+        {current.blurb}
+      </div>
+    </div>
+  )
+}
+
+/** A quick note of what you learned today, saved onto the active course. */
+function DailyTakeaway({ course }: { course: Course }): React.JSX.Element {
+  const addTakeaway = useStore((s) => s.addTakeaway)
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState('')
+  const todays = (course.takeaways ?? []).filter((t) => t.date === todayISO())
+  const save = (): void => {
+    const v = text.trim()
+    if (!v) return
+    addTakeaway(course.code, v)
+    setText('')
+  }
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            className="w-[320px] rounded-2xl border border-white/10 bg-black/80 p-3 backdrop-blur-md"
+          >
+            <div className="text-[11px] tracking-[0.14em] text-fog uppercase">
+              What did you learn? · {course.code}
+            </div>
+            {todays.length > 0 && (
+              <div className="mt-2 flex flex-col gap-1">
+                {todays.map((t) => (
+                  <div key={t.id} className="text-[12px] leading-snug text-sage-200/80">
+                    · {t.text}
+                  </div>
+                ))}
+              </div>
+            )}
+            <textarea
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) save()
+              }}
+              rows={2}
+              placeholder="One thing that clicked today…"
+              className="field mt-2 w-full resize-none text-sm"
+            />
+            <div className="mt-2 flex justify-end">
+              <button
+                onClick={save}
+                className="cursor-pointer rounded-full bg-white px-3 py-1 text-xs font-semibold text-black hover:bg-white/85"
+              >
+                Save <span className="font-normal text-black/50">⌘↵</span>
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <button
+        onClick={() => setOpen(!open)}
+        className="flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3.5 py-1.5 text-xs text-sage-200/80 hover:bg-white/10"
       >
-        {BREATH_WORDS[step]}
-      </motion.div>
-    </AnimatePresence>
+        <Pencil size={14} /> {open ? 'Hide note' : "Today's takeaway"}
+        {todays.length > 0 && <span className="text-sage-200/40">{todays.length}</span>}
+      </button>
+    </div>
   )
 }
 
@@ -206,8 +261,9 @@ export function FocusMode(): React.JSX.Element {
   const {
     focusOpen,
     setFocusOpen,
+    setWindowMode,
     focusKind,
-    setFocusKind,
+    switchFocusKind,
     timer,
     toggleTimer,
     stopTimer,
@@ -217,29 +273,31 @@ export function FocusMode(): React.JSX.Element {
     toggleItem
   } = useStore()
   const remaining = useTimerRemaining()
-  const hours = useHours()
-  const p = useProjection()
+  const hours = liveHours(useHours(), timer, remaining)
   const now = useToday()
   const energy = useEnergyPhase()
-  const [showVideo, setShowVideo] = useState(false)
-  const { ambientSound, ambientVolume, focusMinutes, breakMinutes } = data.settings
+  const showVideo = useStore((s) => s.playlistOpen ?? !!s.data.settings.openPlaylist)
+  const { ambientSound, focusMinutes, breakMinutes, breathPattern } = data.settings
 
   const onBreak = timer.mode === 'break' && timer.status !== 'idle'
   const kind: FocusKind = onBreak ? 'recharge' : focusKind
   const course = data.courses.find((c) => c.code === timer.code) ?? activeCourse(data.courses)
   const nextSection = course?.sections.find((s) => !s.done)
   const running = timer.status === 'running'
-  const quote = dailyLine(now, {
-    earnedCus: data.settings.cusBefore + p.earnedCus,
-    totalCus: data.settings.totalCus,
-    coursesLeft: data.courses.filter((c) => c.phase !== 'passed').length,
-    streak: hours.streak
-  })
-  const blocksToday = data.sessions.filter(
-    (s) => s.date === toISODate(now) && s.source === 'timer'
-  ).length
+  const quote = useDailyQuote()
+  const blocksToday = new Set(
+    data.sessions
+      .filter((s) => s.date === toISODate(now) && s.source === 'timer')
+      .map((s) => s.blockId ?? s.id)
+  ).size
 
-  const total = (timer.mode === 'focus' ? focusMinutes : breakMinutes) * 60_000
+  const checkInId = useStore((s) => s.checkInId)
+  const checkIn = useMemo(
+    () => (checkInId ? data.sessions.find((x) => x.id === checkInId) : undefined),
+    [checkInId, data.sessions]
+  )
+  const target = hours.isRestDay ? 0 : data.settings.plans?.[toISODate(now)]
+  const total = timer.durationMs
   const shown =
     timer.status === 'idle'
       ? (kind === 'recharge' ? breakMinutes : focusMinutes) * 60_000
@@ -259,25 +317,14 @@ export function FocusMode(): React.JSX.Element {
             ? 'Cool-down'
             : studyLabel
 
-  // The soundscape eases in across the warm-up instead of starting at full volume.
-  const warmStep =
-    running && timer.mode === 'focus' && elapsed < WARMUP_MS
-      ? Math.floor((elapsed / WARMUP_MS) * 12)
-      : 12
-  const level = ambientVolume * (0.35 + (0.65 * warmStep) / 12)
-
-  useEffect(() => {
-    if (focusOpen && ambientSound !== 'off') ambient.play(ambientSound, level)
-    else ambient.stop()
-  }, [focusOpen, ambientSound, level])
-
   useEffect(() => {
     if (!focusOpen) return
     const onKey = (e: KeyboardEvent): void => {
+      if (useStore.getState().studioOpen) return
       const tag = (e.target as HTMLElement).tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if (e.key === 'Escape') setFocusOpen(false)
-      if (e.code === 'Space') {
+      if (e.code === 'Space' && tag !== 'BUTTON') {
         e.preventDefault()
         toggleTimer()
       }
@@ -285,18 +332,6 @@ export function FocusMode(): React.JSX.Element {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [focusOpen, setFocusOpen, toggleTimer])
-
-  const chooseMode = (m: FocusKind): void => {
-    if (m === 'recharge' && timer.mode === 'focus' && timer.status !== 'idle') {
-      stopTimer()
-      startTimer('break')
-    }
-    setFocusKind(m)
-    if (m !== 'recharge' && onBreak) {
-      stopTimer()
-      startTimer('focus')
-    }
-  }
 
   return (
     <AnimatePresence>
@@ -306,35 +341,75 @@ export function FocusMode(): React.JSX.Element {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.9 }}
-          className="fixed inset-0 z-50 overflow-hidden bg-black"
+          className="no-drag fixed inset-0 z-50 overflow-hidden bg-black"
         >
-          <FocusCanvas active={running} kind={kind} rising={energy.rising} />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.6)_0%,transparent_40%)]" />
+          {!data.settings.minimal && (
+            <FocusCanvas
+              active={running}
+              kind={kind}
+              rising={energy.rising}
+              pattern={breathPattern}
+              idle={timer.status === 'idle'}
+              sound={
+                kind === 'recharge' ? (data.settings.breakSound ?? ambientSound) : ambientSound
+              }
+            />
+          )}
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.6)_0%,transparent_40%)]" />
 
-          <div className="drag absolute inset-x-0 top-0 flex h-16 items-center justify-between pr-5 pl-24">
-            <div className="no-drag flex gap-1 rounded-full border border-white/10 bg-black/60 p-1">
-              {MODES.map((m) => (
-                <button
-                  key={m.id}
-                  onClick={() => chooseMode(m.id)}
-                  title={m.blurb}
-                  className={cx(
-                    'relative cursor-pointer rounded-full px-4 py-1.5 text-[13px] transition-colors',
-                    kind === m.id
-                      ? 'bg-white font-semibold text-black'
-                      : 'text-sage-200/70 hover:text-sage-100'
-                  )}
-                >
-                  {m.label}
-                  {energy.phase.mode === m.id && kind !== m.id && (
-                    <span
-                      className="absolute top-1 right-1.5 h-1.5 w-1.5 rounded-full bg-moss-400"
-                      title="Suggested for this time of day"
-                    />
-                  )}
-                </button>
-              ))}
+          {/* z-30 keeps this bar above the full-height centered content layer below, which is
+              painted afterwards and otherwise swallows clicks on the switch and Leave. The window
+              drags only from the empty gap in the middle so the controls on either side stay live. */}
+          <div className="absolute inset-x-0 top-0 z-30 flex h-16 items-center gap-4 pr-5 pl-24">
+            <Segmented
+              id="focus-mode"
+              className="no-drag"
+              value={kind}
+              onChange={switchFocusKind}
+              options={FOCUS_MODES.map((m) => ({
+                id: m.id,
+                label: m.label,
+                title: energy.phase.mode === m.id ? `${m.blurb} · suggested now` : m.blurb,
+                dot: energy.phase.mode === m.id
+              }))}
+            />
+            <div className="drag h-full flex-1" />
+            <div className="no-drag flex items-center gap-3 rounded-full border border-white/10 bg-black/60 py-1.5 pr-4 pl-1.5">
+              <Ring
+                value={hours.todayTarget ? hours.todayHours / hours.todayTarget : 0}
+                size={34}
+                stroke={3}
+              >
+                {hours.dayProgress >= 1 ? (
+                  <Check size={12} className="text-moss-300" />
+                ) : (
+                  <span className="text-[9px]">
+                    {Math.round(
+                      hours.todayTarget ? (hours.todayHours / hours.todayTarget) * 100 : 0
+                    )}
+                    %
+                  </span>
+                )}
+              </Ring>
+              <div className="text-[11px] leading-tight">
+                <div className="text-sage-100">
+                  {hours.dayProgress >= 1
+                    ? 'Target hit · bonus'
+                    : `${timer.status !== 'idle' && timer.mode === 'focus' ? liveLabel(hours.todayHours) : fmtHours(hours.todayHours)} / ${fmtHours(hours.todayTarget)} h today`}
+                </div>
+                <div className="text-sage-200/50">
+                  {fmtHours(hours.weekHours)} / {hours.weekTarget} h this week
+                </div>
+              </div>
             </div>
+            <div className="drag h-full flex-1" />
+            <button
+              onClick={() => setWindowMode('mini')}
+              title="Shrink to a small floating timer"
+              className="no-drag flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3 py-1.5 text-xs text-sage-200/80 transition-colors hover:bg-white/10 hover:text-sage-100"
+            >
+              <Minimize2 size={14} /> Mini
+            </button>
             <button
               onClick={() => setFocusOpen(false)}
               className="no-drag flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3.5 py-1.5 text-xs text-sage-200/80 transition-colors hover:bg-white/10 hover:text-sage-100"
@@ -346,6 +421,11 @@ export function FocusMode(): React.JSX.Element {
           <div className="relative flex h-full flex-col items-center justify-center">
             <div className="text-[13px] text-sage-200/70">
               {energy.phase.name}
+              {target && kind !== 'recharge' ? (
+                <span className="ml-3 text-owl">
+                  {Math.round(hours.todayHours * 60)} / {target}m today
+                </span>
+              ) : null}
               <span className="text-sage-200/40">
                 {' '}
                 · energy {energy.rising ? 'rising' : 'easing'}
@@ -379,7 +459,12 @@ export function FocusMode(): React.JSX.Element {
 
             <div className="mt-8 flex min-h-12 items-start justify-center">
               {kind === 'recharge' ? (
-                <BreathGuide />
+                <RechargePanel
+                  pattern={breathPattern}
+                  onPick={(pp) => updateSettings({ breathPattern: pp })}
+                  running={running}
+                  idle={timer.status === 'idle'}
+                />
               ) : kind === 'review' && course ? (
                 <FlashReview course={course} />
               ) : course && nextSection ? (
@@ -449,12 +534,16 @@ export function FocusMode(): React.JSX.Element {
             </div>
           </div>
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-8 mx-auto max-w-md px-6 text-center">
-            <div className="text-[13px] text-sage-100/55 italic">“{quote.text}”</div>
-            <div className="mt-1 text-[11px] text-sage-200/35">{quote.author}</div>
-          </div>
+          {checkIn ? (
+            <BlockCheckIn session={checkIn} key={checkIn.id} />
+          ) : (
+            <div className="pointer-events-none absolute inset-x-0 bottom-8 mx-auto max-w-md px-6 text-center">
+              <div className="text-[13px] text-sage-100/55 italic">“{quote.text}”</div>
+              <div className="mt-1 text-[11px] text-sage-200/35">{quote.author}</div>
+            </div>
+          )}
 
-          <div className="absolute bottom-6 left-6">
+          <div className="no-drag absolute bottom-6 left-6 z-20 flex flex-col items-start gap-3">
             <AnimatePresence>
               {showVideo && (
                 <motion.div
@@ -466,62 +555,17 @@ export function FocusMode(): React.JSX.Element {
                 </motion.div>
               )}
             </AnimatePresence>
+            {course && kind !== 'recharge' && <DailyTakeaway course={course} />}
             <button
-              onClick={() => setShowVideo(!showVideo)}
-              className="mt-3 flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3.5 py-1.5 text-xs text-sage-200/80 hover:bg-white/10"
+              onClick={() => useStore.setState({ playlistOpen: !showVideo })}
+              className="flex cursor-pointer items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3.5 py-1.5 text-xs text-sage-200/80 hover:bg-white/10"
             >
               <MonitorPlay size={14} /> {showVideo ? 'Hide playlist' : 'Study playlist'}
             </button>
           </div>
 
-          <div className="absolute right-6 bottom-6 flex flex-col items-end gap-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-black/60 px-4 py-3">
-              <Ring
-                value={hours.todayTarget ? hours.todayHours / hours.todayTarget : 0}
-                size={40}
-                stroke={3}
-              >
-                <span className="text-[9px]">
-                  {Math.round(hours.todayTarget ? (hours.todayHours / hours.todayTarget) * 100 : 0)}
-                  %
-                </span>
-              </Ring>
-              <div className="text-xs text-sage-200/80">
-                <div className="text-sage-100">
-                  {fmtHours(hours.todayHours)} / {fmtHours(hours.todayTarget)} h today
-                </div>
-                <div className="text-sage-200/50">
-                  {fmtHours(hours.weekHours)} / {hours.weekTarget} h this week
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3 py-1.5">
-              <Music2 size={14} className="text-sage-200/60" />
-              {SOUNDS.map((s) => (
-                <button
-                  key={s.id}
-                  onClick={() => updateSettings({ ambientSound: s.id })}
-                  className={cx(
-                    'cursor-pointer rounded-full px-2.5 py-1 text-[11px] transition-colors',
-                    ambientSound === s.id
-                      ? 'bg-white font-semibold text-black'
-                      : 'text-sage-200/70 hover:text-sage-100'
-                  )}
-                >
-                  {s.label}
-                </button>
-              ))}
-              <Volume2 size={14} className="ml-1 text-sage-200/60" />
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={ambientVolume}
-                onChange={(e) => updateSettings({ ambientVolume: Number(e.target.value) })}
-                className="w-20 accent-white"
-              />
-            </div>
+          <div className="no-drag absolute right-6 bottom-6 z-20">
+            <SoundMenu />
           </div>
         </motion.div>
       )}

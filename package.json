@@ -6,6 +6,8 @@
   "author": "example.com",
   "homepage": "https://electron-vite.org",
   "scripts": {
+    "test:desktop": "electron scripts/smoke.cjs",
+    "test": "node --test scripts/tracking.test.cjs",
     "format": "prettier --write .",
     "lint": "eslint --cache .",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",

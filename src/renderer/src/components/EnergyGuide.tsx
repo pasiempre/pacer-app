@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useStore } from '../store'
 import { useEnergyPhase } from '../hooks'
-import { energyAt, FocusKind } from '../lib/energy'
+import { energyAt, FOCUS_MODES } from '../lib/energy'
 import { cx } from '../lib/cx'
 import { Card, Label } from './ui'
 
@@ -12,12 +12,6 @@ const SPAN = 24
 
 const x = (hour: number): number => ((((hour - START) % 24) + 24) % 24) * (W / SPAN)
 const y = (e: number): number => H - 6 - e * (H - 14)
-
-const MODES: { id: FocusKind; label: string }[] = [
-  { id: 'focus', label: 'Focus' },
-  { id: 'review', label: 'Review' },
-  { id: 'recharge', label: 'Recharge' }
-]
 
 /** Endel-style "your guide": where you are on today's energy curve and what fits it. */
 export function EnergyGuide(): React.JSX.Element {
@@ -85,7 +79,7 @@ export function EnergyGuide(): React.JSX.Element {
       </svg>
 
       <div className="mt-4 flex gap-2">
-        {MODES.map((m) => (
+        {FOCUS_MODES.map((m) => (
           <button
             key={m.id}
             onClick={() => setFocusOpen(true, m.id)}

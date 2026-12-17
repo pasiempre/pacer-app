@@ -116,15 +116,23 @@ export function seedData(): AppData {
       showInDock: true,
       ambientVolume: 0.4,
       ambientSound: 'forest',
+      breathPattern: 'box',
       chronotype: 'bear',
       icloudBackup: false,
-      checkInHour: 20
+      checkInHour: 20,
+      homeView: 'all',
+      macroTargets: { calories: 2200, protein: 170, carbs: 220, fat: 70 }
     },
     sessions: [],
     youtube: { playlistUrl: '', apiKey: '', videos: [], tags: {} },
     dismissed: {},
     history: [],
-    workouts: {}
+    workouts: {},
+    workoutMeta: {},
+    breathing: [],
+    meals: [],
+    nutrition: {},
+    books: []
   }
 }
 
@@ -140,6 +148,11 @@ export function migrate(saved: AppData): AppData {
     sessions: saved.sessions ?? [],
     history: saved.history ?? [],
     workouts: saved.workouts ?? {},
+    workoutMeta: saved.workoutMeta ?? {},
+    breathing: saved.breathing ?? [],
+    meals: saved.meals ?? [],
+    nutrition: saved.nutrition ?? {},
+    books: saved.books ?? [],
     courses: saved.courses.map((c) => {
       const seed = seedByCode.get(c.code)
       return {

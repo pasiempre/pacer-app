@@ -25,6 +25,8 @@ let panel: BrowserWindow | null = null
 let menu: Menu | null = null
 let lastMenuKey = ''
 let lastPanel: unknown = null
+/** When the panel was last hidden, so a tray click that dismissed it via blur doesn't reopen it. */
+let lastPanelHiddenAt = 0
 
 export function setupTray(
   getWindow: () => BrowserWindow | null,
@@ -57,6 +59,9 @@ export function setupTray(
       webPreferences: { preload, sandbox: false, backgroundThrottling: false }
     })
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    win.on('hide', () => {
+      lastPanelHiddenAt = Date.now()
+    })
     win.on('blur', () => win.hide())
     win.webContents.on('did-finish-load', () => {
       if (lastPanel) win.webContents.send('tray:panel', lastPanel)
@@ -72,6 +77,9 @@ export function setupTray(
       panel.hide()
       return
     }
+    // Clicking the tray while the panel is open fires blur → hide first, so by here it already
+    // looks closed. If it was hidden a moment ago, treat this click as the dismiss and stop.
+    if (Date.now() - lastPanelHiddenAt < 300) return
     const b = tray.getBounds()
     const area = screen.getDisplayMatching(b).workArea
     const x = Math.round(
@@ -106,7 +114,7 @@ export function setupTray(
     const img = nativeImage.createFromBuffer(buf, { scaleFactor: 2 })
     img.setTemplateImage(true)
     tray.setImage(img)
-    tray.setTitle(` ${p.title}`, { fontType: 'monospacedDigit' })
+    tray.setTitle(p.title ? ` ${p.title}` : '', { fontType: 'monospacedDigit' })
 
     lastPanel = p.panel
     if (panel && !panel.isDestroyed()) panel.webContents.send('tray:panel', p.panel)
@@ -121,7 +129,10 @@ export function setupTray(
             {
               label: 'Start focus block',
               accelerator: 'Ctrl+Alt+Space',
-              click: () => send('toggle-timer')
+              click: () => {
+                showWindow()
+                send('start-focus')
+              }
             }
           ]
         : [
